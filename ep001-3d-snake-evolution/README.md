@@ -22,4 +22,4 @@ Open `http://localhost:8000`. Repeat for `build-b/` and `build-c/`.
 
 ## Attribution & Licenses
 
-Generated model outputs remain subject to each model's respective license. See the root [LICENSE](../LICENSE) and the interactive comparison hub at <https://github.com/appwrks/same-brief-lab-web>.
+Generated model outputs remain subject to each model's respective license. See the root [LICENSE](../LICENSE) and the interactive comparison hub at <https://same-brief-lab-web.pages.dev/>.

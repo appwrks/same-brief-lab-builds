@@ -2,7 +2,7 @@
 
 Standalone, unedited outputs generated from frozen prompt packs for **Same Brief Lab** episodes.
 
-- **Interactive Viewer Hub:** <https://github.com/appwrks/same-brief-lab-web>
+- **Interactive Viewer Hub:** <https://same-brief-lab-web.pages.dev/>
 - Each episode folder contains:
   - `prompt-pack/` — exact prompts given to every contender
   - `build-a/`, `build-b/`, `build-c/` — raw generated code + local dependencies (no videos, no site assets)
