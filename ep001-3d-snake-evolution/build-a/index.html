@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BRICKCOIL 3D — Destructible 3D Snake</title>
+<style>
+:root {
+  --head: #00e5ff;
+  --amber: #f0c419;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden;
+  background: #020408; color: #fff;
+  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+#cvs {
+  position: absolute; inset: 0; width: 100vw; height: 100vh;
+  display: block; z-index: 0; background: #05080c;
+}
+#ui {
+  position: absolute; inset: 0; z-index: 20;
+  display: flex; flex-direction: column; justify-content: space-between;
+  pointer-events: none; padding: 20px 24px;
+}
+#ui > * { pointer-events: auto; }
+.hud {
+  display: flex; gap: 16px; align-items: center; justify-content: space-between;
+  font-size: 13px; letter-spacing: 2px; text-transform: uppercase;
+  opacity: 0.95; text-shadow: 0 2px 10px rgba(0,0,0,.7);
+}
+.hud .v { font-size: 19px; font-weight: 800; color: var(--head); }
+.hud .sep { color: #334155; margin: 0 6px; }
+#power { display: flex; align-items: center; gap: 10px; pointer-events: none; }
+#powerBar { width: 170px; height: 8px; background: rgba(255,255,255,.08); border-radius: 4px; overflow: hidden; border: 1px solid rgba(255,255,255,.2); }
+#powerFill { width: 100%; height: 100%; background: var(--amber); transform-origin: left; }
+#powerTxt { font-size: 12px; font-weight: 700; color: var(--amber); }
+.hint { font-size: 12px; color: #94a3b8; letter-spacing: 1px; margin-top: 6px; }
+.iconbtn {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 14px; border-radius: 8px;
+  border: 1px solid rgba(255,255,255,.25);
+  background: rgba(15,23,42,.6); color: #fff;
+  font-size: 13px; font-weight: 700; cursor: pointer; backdrop-filter: blur(4px);
+}
+.iconbtn:hover { background: rgba(30,41,59,.8); border-color: var(--head); }
+.iconbtn.muted { opacity: .55; border-color: rgba(255,255,255,.12); }
+.overlay {
+  position: absolute; inset: 0; z-index: 40; display: none;
+  flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px;
+  background: linear-gradient(180deg, rgba(2,4,8,.94), rgba(2,4,8,.68));
+  color: #fff; text-align: center; pointer-events: auto; padding: 0 24px;
+}
+.overlay h1 {
+  margin: 0 0 10px; font-size: clamp(34px, 8vw, 60px); letter-spacing: 10px;
+  font-weight: 900; color: #fff; text-shadow: 0 0 30px rgba(0,229,255,.45);
+}
+.overlay h2 {
+  margin: 0 0 10px; font-size: clamp(28px, 7vw, 44px); letter-spacing: 6px;
+  font-weight: 800; color: #ff6b6b; text-shadow: 0 0 24px rgba(255,107,107,.45);
+}
+.overlay p { color: #cbd5e1; font-size: clamp(13px, 2.5vw, 16px); margin: 0; line-height: 1.6; }
+.overlay .accent { color: var(--head); font-weight: 700; }
+.btn {
+  pointer-events: auto; margin-top: 10px; padding: 12px 34px;
+  font-size: 16px; font-weight: 800; letter-spacing: 3px;
+  background: var(--head); color: #00181c; border: none; border-radius: 8px;
+  cursor: pointer; text-transform: uppercase;
+  box-shadow: 0 0 20px rgba(0,229,255,.35);
+}
+.btn:hover { background: #7ffdff; }
+.btn:active { transform: scale(0.97); }
+.go-row {
+  display: flex; justify-content: space-between; width: 100%; max-width: 340px;
+  font-size: 14px; color: #94a3b8; margin: 6px 0;
+}
+.go-row .v { color: #e2e8f0; font-weight: 700; }
+.cause { margin-top: 10px; font-weight: 700; color: #ff6b6b; font-size: 14px; letter-spacing: 1px; }
+.sub { opacity: .8; }
+.hidden { display: none !important; }
+@media (max-width: 720px) {
+  #ui { padding: 12px 16px; }
+  #powerBar { width: 130px; }
+}
+</style>
+</head>
+<body>
+<canvas id="cvs"></canvas>
+<div id="ui">
+  <div id="hudBlock">
+    <div class="hud">
+      <span>SCORE</span> <span class="v" id="elScore">0</span>
+      <span class="sep">|</span>
+      <span>BEST</span> <span class="v" id="elBest">0</span>
+      <span class="sep">|</span>
+      <span>LENGTH</span> <span class="v" id="elLen">4</span>
+    </div>
+    <div id="power" class="hidden">
+      <div id="powerBar"><div id="powerFill"></div></div>
+      <span id="powerTxt">SMASH ACTIVE</span>
+    </div>
+    <div class="hint">&#8593;/&#87; up-screen &nbsp;&#8226;&nbsp; &#8595;/&#83; down-screen &nbsp;&#8226;&nbsp; &#8592;/&#65; left &nbsp;&#8226;&nbsp; &#8594;/&#68; right</div>
+  </div>
+  <button class="iconbtn" id="btnMute">&#128266; <span id="elMuteTxt">Sound</span></button>
+
+  <div id="overlayTitle" class="overlay">
+    <h1>BRICKCOIL <span style="color:var(--head)">3D</span></h1>
+    <p>Eat the glowing core to grow &bull; Interior brick walls are deadly &mdash; unless you grab the Wrecker power-up and smash them to shards.</p>
+    <button class="btn" id="btnStart">Play</button>
+    <p class="sub">Arrow keys / WASD to steer &nbsp;&#8226;&nbsp; P to pause &nbsp;&#8226;&nbsp; M to mute</p>
+  </div>
+
+  <div id="overlayPause" class="overlay">
+    <h2>Paused</h2>
+    <p>Press <span class="accent">P</span> or <span class="accent">Esc</span> to resume</p>
+  </div>
+
+  <div id="overlayGameOver" class="overlay">
+    <h2 id="goTitle">GAME OVER</h2>
+    <div class="cause" id="goCause"></div>
+    <div id="goStats"></div>
+    <button class="btn" id="btnAgain">Play Again</button>
+    <p class="sub">Enter / Space / Click</p>
+  </div>
+</div>
+<script type="module">
+import * as THREE from './three.module.js';
+
+/* ---------------- config ---------------- */
+const GRID = 18;
+const HALF = (GRID - 1) / 2;             // world runs -8.5 .. 8.5
+const START_LEN = 4;
+let STEP_INTERVAL = 200;                 // ms per grid step
+const MIN_INTERVAL = 70;
+const POWER_MS = 8000;
+
+/* ---------------- persistence (sandbox-safe) ---------------- */
+let score = 0, best = 0, muted = false;
+function tryLoadBest() { try { const v = localStorage.getItem('brickcoil_best'); if (v) best = parseInt(v, 10) || 0; } catch (e) {} }
+function trySaveBest() { try { localStorage.setItem('brickcoil_best', String(best)); } catch (e) {} }
+function tryLoadMuted() { try { muted = localStorage.getItem('brickcoil_muted') === '1'; } catch (e) {} }
+function trySaveMuted() { try { localStorage.setItem('brickcoil_muted', muted ? '1' : '0'); } catch (e) {} }
+
+/* ---------------- audio (Web Audio API, procedural, unlocked on interaction) ---------------- */
+let audioCtx = null;
+let noiseBuf = null;
+function initAudio() {
+  if (audioCtx) return audioCtx;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  audioCtx = new Ctx();
+  const len = audioCtx.sampleRate;
+  noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  return audioCtx;
+}
+function resumeAudio() {
+  if (!audioCtx) initAudio();
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function tone(freq, dur, type = 'sine', vol = 0.1, when = 0) {
+  if (!audioCtx || muted) return;
+  const start = audioCtx.currentTime + when;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, start);
+  g.gain.setValueAtTime(vol, start);
+  g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(start); o.stop(start + dur);
+}
+function noiseBurst(dur, rate, vol, when = 0) {
+  if (!audioCtx || muted || !noiseBuf) return;
+  const start = audioCtx.currentTime + when;
+  const src = audioCtx.createBufferSource();
+  src.buffer = noiseBuf;
+  src.playbackRate.setValueAtTime(rate, start);
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(vol, start);
+  g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  src.connect(g); g.connect(audioCtx.destination);
+  src.start(start); src.stop(start + dur);
+}
+function sfxApple() {
+  noiseBurst(0.10, 1.7, 0.16);
+  tone(1300, 0.12, 'square', 0.13);
+  tone(560, 0.20, 'sine', 0.09, 0.13);
+}
+function sfxSmash() {
+  noiseBurst(0.35, 0.55, 0.26);
+  tone(120, 0.30, 'sawtooth', 0.10);
+  tone(55, 0.45, 'sine', 0.07);
+}
+function sfxPowerup() {
+  tone(660, 0.09, 'square', 0.12);
+  tone(880, 0.09, 'square', 0.12, 0.07);
+  tone(1200, 0.28, 'square', 0.15, 0.14);
+}
+function sfxPowerdown() {
+  tone(600, 0.25, 'sine', 0.10);
+  tone(340, 0.40, 'sine', 0.08, 0.20);
+}
+function sfxGameover() {
+  tone(260, 0.35, 'sawtooth', 0.12);
+  tone(195, 0.40, 'sawtooth', 0.12, 0.25);
+  tone(130, 1.0, 'sine', 0.10, 0.55);
+}
+
+/* ---------------- helpers ---------------- */
+function k(gx, gz) { return gx + ',' + gz; }
+function world(gx, gz) { return new THREE.Vector3(gx - HALF, 0, gz - HALF); }
+function ease(t) { return t * t * (3 - 2 * t); }
+function randInt(n) { return Math.floor(Math.random() * n); }
+
+/* ---------------- scene ---------------- */
+const cvs = document.getElementById('cvs');
+const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x04060a);
+scene.fog = new THREE.FogExp2(0x04060a, 0.07);
+
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(10, 12, 10);
+camera.lookAt(0, 0, 0);
+
+const hemi = new THREE.HemisphereLight(0x6ea8d6, 0x1a1e28, 0.9);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff3e0, 1.1);
+sun.position.set(12, 16, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.near = 0.5; sun.shadow.camera.far = 45;
+sun.shadow.camera.left = -22; sun.shadow.camera.right = 22;
+sun.shadow.camera.top = 22; sun.shadow.camera.bottom = -22;
+scene.add(sun);
+const fill = new THREE.PointLight(0x80d4ff, 0.35, 40);
+fill.position.set(-8, 4, -12);
+scene.add(fill);
+
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(18, 18),
+  new THREE.MeshStandardMaterial({ color: 0x0b0f16, roughness: 0.95, metalness: 0.05 })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = -0.52;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const grid = new THREE.GridHelper(GRID, GRID, 0x24323e, 0x10141b);
+grid.position.y = -0.50;
+scene.add(grid);
+
+const wallMat = new THREE.MeshStandardMaterial({ color: 0x161a24, roughness: 0.85, metalness: 0.1 });
+function addWall(sx, sy, sz, dx, dy, dz) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(dx, dy, dz), wallMat);
+  m.position.set(sx, sy, sz);
+  m.castShadow = true; m.receiveShadow = true;
+  scene.add(m);
+}
+const WH = 1.5;
+addWall(-9, WH / 2, 0, 0.6, WH, GRID + 2);
+addWall( 9, WH / 2, 0, 0.6, WH, GRID + 2);
+addWall( 0, WH / 2, -9, GRID + 2, WH, 0.6);
+addWall( 0, WH / 2,  9, GRID + 2, WH, 0.6);
+
+/* ---------------- materials ---------------- */
+const headColor = new THREE.Color(0x00e5ff);
+const tailColor = new THREE.Color(0x4a1c6c);
+const amberColor = new THREE.Color(0xf0c419);
+function segMaterial(i, n) {
+  const c = new THREE.Color().lerpColors(headColor, tailColor, i / Math.max(1, n));
+  return new THREE.MeshStandardMaterial({
+    color: c, emissive: c, emissiveIntensity: 1.1, roughness: 0.35, metalness: 0.1
+  });
+}
+const headMat = new THREE.MeshStandardMaterial({
+  color: headColor, emissive: headColor, emissiveIntensity: 1.4, roughness: 0.3, metalness: 0.15
+});
+const auraMat = new THREE.MeshStandardMaterial({
+  color: amberColor, emissive: amberColor, emissiveIntensity: 2.0,
+  transparent: true, opacity: 0.35, depthWrite: false
+});
+
+function makeBrickTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#5b2424'; ctx.fillRect(0, 0, 128, 128); // mortar
+  ctx.fillStyle = '#9a4545';
+  const bh = 20;
+  for (let r = 0; r < 128; r += bh + 4) {
+    const offset = ((r / (bh + 4)) | 0) % 2 === 0 ? 0 : 30;
+    for (let x = offset; x < 128; x += 64) {
+      ctx.fillRect(x, r, 58, bh);
+      ctx.fillStyle = '#c66a6a'; ctx.fillRect(x, r, 56, 3);
+      ctx.fillStyle = '#9a4545';
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+const brickMat = new THREE.MeshStandardMaterial({
+  map: makeBrickTexture(), roughness: 0.9, metalness: 0.05,
+  emissive: 0x1a0808, emissiveIntensity: 0.4
+});
+
+/* ---------------- game state ---------------- */
+let state = 'TITLE';          // TITLE | PLAYING | PAUSED | GAMEOVER
+let cause = '';
+let bricksSmashed = 0;
+
+let dir = { x: 1, z: 0 };
+let dirQueue = [];
+let stepT = 0;
+let stepInterval = STEP_INTERVAL;
+let snakeLen = START_LEN;
+
+const snakeSet = new Set();
+// trail: Vector3[] newest(head) -> oldest(tail), length == snakeLen
+let trail = [];
+// segs: meshes head -> tail, parallel to trail
+let segs = [];
+// segCur[i] = current rendered position of segs[i]
+let segCur = [];
+let segFrom = [];
+let segTarget = [];
+
+const bricks = new Map();   // cell key -> mesh
+const brickSet = new Set();
+
+const apple = { x: 0, z: 0, mesh: null, bob: 0 };
+const power = {
+  active: false, end: 0, mesh: null, aura: null,
+  px: 0, pz: 0, spawnTs: 0, nextSpawn: 0,
+  combo: 1, lastSmash: 0
+};
+const debris = [];
+let shake = 0.0;
+let camOrbit = 0.0;
+let lastTs = 0;
+
+/* ---------------- snake ---------------- */
+function createSegMesh(i, n) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.66, 0.66), segMaterial(i, n));
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  scene.add(mesh);
+  return mesh;
+}
+function createHeadMesh() {
+  const g = new THREE.Group();
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.72, 0.72), headMat);
+  box.castShadow = true; box.receiveShadow = true;
+  g.add(box);
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.12), new THREE.MeshStandardMaterial({ color: 0x02080a }));
+  visor.position.set(0, 0, -0.40);
+  g.add(visor);
+  const eyeGeo = new THREE.SphereGeometry(0.095, 8, 8);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xe0f7ff });
+  const e1 = new THREE.Mesh(eyeGeo, eyeMat); e1.position.set(-0.20, 0.17, -0.44);
+  const e2 = e1.clone(); e2.position.set(0.20, 0.17, -0.44);
+  g.add(e1); g.add(e2);
+  scene.add(g);
+  return g;
+}
+function cellOf(v) { return k(Math.round(v.x + HALF), Math.round(v.z + HALF)); }
+function rebuildSnakeSet() {
+  snakeSet.clear();
+  for (const p of trail) snakeSet.add(cellOf(p));
+}
+function initSnake() {
+  for (const m of segs) scene.remove(m);
+  segs = []; segCur = []; segFrom = []; segTarget = [];
+  trail = [];
+  const hx = 6, hz = 8;
+  for (let i = 0; i < START_LEN; i++) trail.push(world(hx - i, hz)); // head first
+  for (let i = 0; i < START_LEN; i++) {
+    const mesh = (i === 0) ? createHeadMesh() : createSegMesh(i, START_LEN);
+    mesh.position.copy(trail[i]);
+    segs.push(mesh);
+    segCur.push(trail[i].clone());
+    segFrom.push(trail[i].clone());
+    segTarget.push(trail[i].clone());
+  }
+  snakeLen = START_LEN;
+  stepInterval = STEP_INTERVAL;
+  stepT = 0;
+  dir = { x: 1, z: 0 };
+  dirQueue = [];
+  rebuildSnakeSet();
+}
+
+/* ---------------- bricks (fair layout: spawn never trapped, open paths guaranteed) ---------------- */
+function reachableCount(blocked) {
+  const start = k(6, 8);
+  if (blocked.has(start)) return 0;
+  const seen = new Set([start]);
+  const q = [start];
+  while (q.length) {
+    const cur = q.shift();
+    const [gx, gz] = cur.split(',').map(Number);
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x2 = gx + dx, z2 = gz + dz;
+      if (x2 < 0 || x2 >= GRID || z2 < 0 || z2 >= GRID) continue;
+      const nk = k(x2, z2);
+      if (blocked.has(nk) || seen.has(nk)) continue;
+      seen.add(nk); q.push(nk);
+    }
+  }
+  return seen.size;
+}
+function placeBricks() {
+  for (const [, m] of bricks) scene.remove(m);
+  bricks.clear(); brickSet.clear();
+  const attempts = 70;
+  for (let a = 0; a < attempts; a++) {
+    const candidate = new Set();
+    for (let gz = 0; gz < GRID; gz++) {
+      for (let gx = 0; gx < GRID; gx++) {
+        if (Math.abs(gx - 6) <= 2 && Math.abs(gz - 8) <= 2) continue; // spawn zone
+        if (Math.abs(gx - 9) <= 2 && Math.abs(gz - 9) <= 2) continue; // keep centre open
+        if (Math.random() < 0.14) candidate.add(k(gx, gz));
+      }
+    }
+    if (reachableCount(candidate) >= 22) {
+      candidate.forEach(cell => {
+        const [gx, gz] = cell.split(',').map(Number);
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), brickMat);
+        const w = world(gx, gz);
+        m.position.set(w.x, 0, w.z);
+        m.castShadow = true; m.receiveShadow = true;
+        scene.add(m);
+        bricks.set(cell, m);
+        brickSet.add(cell);
+      });
+      return;
+    }
+  }
+}
+
+/* ---------------- apple ---------------- */
+function createApple() {
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.20, 2),
+    new THREE.MeshStandardMaterial({ color: 0xff2244, emissive: 0xff2244, emissiveIntensity: 1.6, roughness: 0.2 })
+  );
+  core.castShadow = true;
+  const shine = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 1), new THREE.MeshBasicMaterial({ color: 0xffefc4 }));
+  shine.position.set(0.075, 0.075, 0.105);
+  const stem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.015, 0.26, 8),
+    new THREE.MeshStandardMaterial({ color: 0x3d863d })
+  );
+  stem.position.y = 0.19; stem.rotation.x = 0.35; stem.castShadow = true;
+  g.add(core); g.add(shine); g.add(stem);
+  scene.add(g);
+  return g;
+}
+function spawnApple() {
+  for (let t = 0; t < 300; t++) {
+    const gx = randInt(GRID), gz = randInt(GRID);
+    const cell = k(gx, gz);
+    if (snakeSet.has(cell) || brickSet.has(cell)) continue;
+    if (power.mesh && power.px === gx && power.pz === gz) continue;
+    apple.x = gx; apple.z = gz;
+    const w = world(gx, gz);
+    apple.mesh.position.set(w.x, 0.55, w.z);
+    apple.mesh.visible = true;
+    return;
+  }
+}
+
+/* ---------------- power-up ---------------- */
+function createPowerUp(gx, gz) {
+  const g = new THREE.Group();
+  const orb = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.22, 2),
+    new THREE.MeshStandardMaterial({ color: 0xf0c419, emissive: 0xf0c419, emissiveIntensity: 2, metalness: 1, roughness: 0.1 })
+  );
+  orb.castShadow = true;
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.4, 0.045, 12, 24),
+    new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffe066, emissiveIntensity: 1, transparent: true, opacity: 0.6 })
+  );
+  ring.rotation.x = Math.PI / 2;
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  g.add(orb); g.add(ring); g.add(core);
+  g.position.copy(world(gx, gz));
+  g.position.y = 0.8;
+  scene.add(g);
+  power.mesh = g;
+  power.px = gx; power.pz = gz;
+  power.spawnTs = Date.now();
+}
+function collectPowerUp() {
+  if (power.mesh) { scene.remove(power.mesh); power.mesh = null; }
+  power.active = true;
+  power.end = Date.now() + POWER_MS;
+  power.combo = 1;
+  power.nextSpawn = Date.now() + 6000;
+  sfxPowerup();
+}
+function deactivatePower() {
+  power.active = false;
+  if (power.aura) { scene.remove(power.aura); power.aura = null; }
+  sfxPowerdown();
+}
+
+/* ---------------- particles ---------------- */
+function spawnDebris(gx, gz, color, count, life, speed) {
+  const w = world(gx, gz);
+  for (let i = 0; i < count; i++) {
+    const s = 0.25 + Math.random() * 0.35;
+    const geo = new THREE.BoxGeometry(s, s, s);
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+      color: color !== undefined ? color : 0x8a3b3b,
+      emissive: color !== undefined ? color : 0x331212,
+      emissiveIntensity: 0.8, transparent: true, opacity: 1
+    }));
+    m.position.set(w.x + (Math.random() - 0.5) * 0.5, 0.45, w.z + (Math.random() - 0.5) * 0.5);
+    m.castShadow = true;
+    scene.add(m);
+    debris.push({
+      mesh: m, maxLife: life * 0.7 + Math.random() * life * 0.6, age: 0,
+      vx: (Math.random() - 0.5) * speed, vy: 2.5 + Math.random() * 3.5, vz: (Math.random() - 0.5) * speed,
+      rx: Math.random() * 4, ry: Math.random() * 4, rz: Math.random() * 4
+    });
+  }
+}
+
+/* ---------------- game flow ---------------- */
+function smashBrick(gx, gz) {
+  const cell = k(gx, gz);
+  const m = bricks.get(cell);
+  if (m) { scene.remove(m); bricks.delete(cell); brickSet.delete(cell); }
+  bricksSmashed++;
+  const now = Date.now();
+  if (now - power.lastSmash > 2000) power.combo = 1;
+  power.lastSmash = now;
+  score += 50 * power.combo;
+  power.combo++;
+  spawnDebris(gx, gz, 0x8a3b3b, 10, 0.8, 2.6);
+  shake = 0.8;
+  sfxSmash();
+}
+function doStep() {
+  // input buffer: consume one queued direction, guard instant 180 reversal
+  if (dirQueue.length) {
+    const nd = dirQueue.shift();
+    if (!(nd.x === -dir.x && nd.z === -dir.z)) dir = nd;
+  }
+  const head = trail[0];
+  const gi = { x: Math.round(head.x + HALF), z: Math.round(head.z + HALF) };
+  const nx = gi.x + dir.x, nz = gi.z + dir.z;
+  // outer boundary is indestructible
+  if (nx < 0 || nx >= GRID || nz < 0 || nz >= GRID) { gameOver('Boundary'); return; }
+  const grew = (nx === apple.x && nz === apple.z);
+  // self collision (tail cell vacates this step unless we grow)
+  let hitSelf = false;
+  for (let i = 1; i < trail.length; i++) {
+    if (i === trail.length - 1 && !grew) continue;
+    if (cellOf(trail[i]) === k(nx, nz)) { hitSelf = true; break; }
+  }
+  if (hitSelf) { gameOver('Self'); return; }
+  const cell = k(nx, nz);
+  if (brickSet.has(cell)) {
+    if (power.active) smashBrick(nx, nz);
+    else { gameOver('Brick'); return; }
+  }
+  if (power.mesh && power.px === nx && power.pz === nz) collectPowerUp();
+  // advance: new head cell at front
+  trail.unshift(world(nx, nz));
+  if (!grew) trail.pop(); else snakeLen++;
+  // on growth, a new segment appears at the tail cell
+  if (grew) {
+    const mesh = createSegMesh(snakeLen - 1, snakeLen);
+    mesh.position.copy(trail[trail.length - 1]);
+    segs.push(mesh);
+    segCur.push(trail[trail.length - 1].clone());
+    segFrom.push(trail[trail.length - 1].clone());
+    segTarget.push(trail[trail.length - 1].clone());
+  }
+  // retarget: every segment takes the cell of the one in front of it
+  for (let i = 0; i < segs.length; i++) {
+    segTarget[i] = trail[i];
+    segFrom[i] = segCur[i].clone();
+  }
+  rebuildSnakeSet();
+  if (grew) {
+    score += 10;
+    stepInterval = Math.max(MIN_INTERVAL, stepInterval * 0.96);
+    sfxApple();
+    spawnDebris(apple.x, apple.z, 0xff2244, 7, 0.5, 1.8);
+    spawnApple();
+  }
+}
+function gameOver(c) {
+  if (state === 'GAMEOVER') return;
+  state = 'GAMEOVER';
+  cause = c;
+  if (score > best) { best = score; trySaveBest(); }
+  sfxGameover();
+  const labels = {
+    Boundary: 'Ran into the outer wall',
+    Brick: 'Crashed into a brick wall',
+    Self: 'Collided with its own body'
+  };
+  document.getElementById('goCause').textContent = labels[c] || c;
+  document.getElementById('goStats').innerHTML = `
+    <div class="go-row"><span>Final score</span><span class="v">${score}</span></div>
+    <div class="go-row"><span>Bricks smashed</span><span class="v">${bricksSmashed}</span></div>
+    <div class="go-row"><span>Length</span><span class="v">${snakeLen}</span></div>
+    <div class="go-row"><span>Best score</span><span class="v">${best}</span></div>
+  `;
+  showOverlay('overlayGameOver');
+}
+function resetGame() {
+  for (const m of segs) scene.remove(m);
+  for (const [, m] of bricks) scene.remove(m);
+  debris.forEach(d => scene.remove(d.mesh));
+  if (power.mesh) scene.remove(power.mesh);
+  if (power.aura) scene.remove(power.aura);
+  debris.length = 0;
+  bricks.clear(); brickSet.clear();
+  score = 0; bricksSmashed = 0; snakeLen = START_LEN;
+  stepInterval = STEP_INTERVAL; stepT = 0; shake = 0;
+  power.active = false; power.end = 0; power.mesh = null; power.aura = null;
+  power.combo = 1; power.lastSmash = 0; power.nextSpawn = Date.now() + 9000;
+  dir = { x: 1, z: 0 }; dirQueue = [];
+  initSnake();
+  placeBricks();
+  spawnApple();
+  updateHUD();
+}
+function startGame() {
+  resumeAudio();
+  resetGame();
+  state = 'PLAYING';
+  hideAllOverlays();
+}
+function togglePause() {
+  if (state === 'PLAYING') { state = 'PAUSED'; showOverlay('overlayPause'); }
+  else if (state === 'PAUSED') { state = 'PLAYING'; hideAllOverlays(); }
+}
+function toggleMute() {
+  muted = !muted;
+  btnMute.classList.toggle('muted', muted);
+  muteTxt.textContent = muted ? 'Sound off' : 'Sound on';
+  trySaveMuted();
+}
+
+/* ---------------- per-frame update ---------------- */
+function updateGame(dt) {
+  const now = Date.now();
+  // power-up lifecycle
+  if (power.active) {
+    if (now >= power.end) deactivatePower();
+  } else {
+    if (!power.mesh && now >= power.nextSpawn) {
+      for (let t = 0; t < 300; t++) {
+        const gx = randInt(GRID), gz = randInt(GRID);
+        const cell = k(gx, gz);
+        if (snakeSet.has(cell) || brickSet.has(cell)) continue;
+        if (apple.x === gx && apple.z === gz) continue;
+        createPowerUp(gx, gz);
+        break;
+      }
+    }
+    if (power.mesh && now > power.spawnTs + 7000) {
+      scene.remove(power.mesh); power.mesh = null;
+      power.nextSpawn = now + 4000;
+    }
+  }
+  // grid movement with input buffering
+  stepT += dt * 1000;
+  while (stepT >= stepInterval) {
+    stepT -= stepInterval;
+    doStep();
+  }
+  // smooth interpolation between grid steps
+  const frac = ease(Math.min(1, stepT / stepInterval));
+  const headMesh = segs[0];
+  for (let i = 0; i < segs.length; i++) {
+    const target = trail[i];
+    segCur[i].set(
+      THREE.MathUtils.lerp(segFrom[i].x, target.x, frac),
+      0,
+      THREE.MathUtils.lerp(segFrom[i].z, target.z, frac)
+    );
+    segs[i].position.copy(segCur[i]);
+  }
+  // head faces travel direction; glows amber while powered
+  const targetAngle = Math.atan2(-dir.x, -dir.z);
+  headMesh.rotation.y += (targetAngle - headMesh.rotation.y) * Math.min(1, dt * 10);
+  const headBox = headMesh.children[0];
+  const targetCol = power.active ? amberColor : headColor;
+  headMat.color.lerpColors(headMat.color, targetCol, Math.min(1, dt * 2));
+  headMat.emissive.copy(headMat.color);
+  if (headBox) headBox.material.emissive.copy(headMat.color);
+  // power-up aura around head
+  if (power.active && !power.aura) {
+    const a = new THREE.Mesh(new THREE.SphereGeometry(0.85, 16, 16), auraMat);
+    scene.add(a); power.aura = a;
+  }
+  if (power.aura) {
+    const hp = headMesh.position;
+    power.aura.position.set(hp.x, hp.y, hp.z);
+    power.aura.scale.setScalar(1 + 0.12 * Math.sin(now * 0.006));
+  }
+  // apple animation
+  apple.bob += dt * 7;
+  apple.mesh.position.y = 0.55 + Math.sin(apple.bob) * 0.05;
+  apple.mesh.rotation.y += dt * 2.5;
+  apple.mesh.rotation.x += dt * 1.5;
+  // power-up animation
+  if (power.mesh) {
+    power.mesh.position.y = 0.8 + Math.sin(now * 0.007) * 0.12;
+    power.mesh.rotation.y += dt * 3;
+    power.mesh.rotation.x += dt * 2;
+    power.mesh.children[1].rotation.z += dt * 2.5;
+  }
+  // debris physics
+  for (let i = debris.length - 1; i >= 0; i--) {
+    const d = debris[i];
+    d.age += dt;
+    const t = d.age / d.maxLife;
+    d.mesh.position.x += d.vx * dt;
+    d.mesh.position.y += d.vy * dt;
+    d.mesh.position.z += d.vz * dt;
+    d.vy -= 11 * dt;
+    d.mesh.rotation.x += d.rx * dt; d.mesh.rotation.y += d.ry * dt; d.mesh.rotation.z += d.rz * dt;
+    const s = 1 - t;
+    d.mesh.scale.setScalar(s);
+    d.mesh.material.opacity = s;
+    if (t >= 1) { scene.remove(d.mesh); debris.splice(i, 1); }
+  }
+}
+
+function updateCamera(dt) {
+  let target, lookAt;
+  if (state === 'TITLE') {
+    camOrbit += dt * 0.18;
+    target = new THREE.Vector3(Math.sin(camOrbit) * 9, 9, Math.cos(camOrbit) * 11);
+    lookAt = new THREE.Vector3(0, 0, 0);
+  } else {
+    const head = trail[0];
+    lookAt = head.clone().add(new THREE.Vector3(dir.x * 2.2, 1.4, dir.z * 2.2));
+    target = lookAt.clone().add(new THREE.Vector3(6, 8, 6));
+  }
+  if (shake > 0.01) {
+    target.x += (Math.random() - 0.5) * shake * 2.5;
+    target.y += (Math.random() - 0.5) * shake * 1.5;
+    target.z += (Math.random() - 0.5) * shake * 2.5;
+    shake *= 0.92;
+    if (shake < 0.01) shake = 0;
+  }
+  camera.position.lerp(target, Math.min(1, dt * 5));
+  camera.lookAt(lookAt);
+}
+
+const elScore = document.getElementById('elScore');
+const elBest = document.getElementById('elBest');
+const elLen = document.getElementById('elLen');
+const powerWrap = document.getElementById('power');
+const powerFill = document.getElementById('powerFill');
+const powerTxt = document.getElementById('powerTxt');
+const btnMute = document.getElementById('btnMute');
+const muteTxt = document.getElementById('elMuteTxt');
+function updateHUD() {
+  elScore.textContent = score;
+  elBest.textContent = best;
+  elLen.textContent = snakeLen;
+  if (state !== 'PLAYING') return;
+  const now = Date.now();
+  if (power.active) {
+    powerWrap.classList.remove('hidden');
+    const rem = Math.max(0, power.end - now);
+    powerFill.style.width = (rem / POWER_MS * 100) + '%';
+    powerTxt.textContent = 'SMASH ' + Math.ceil(rem / 1000) + 's';
+  } else {
+    powerWrap.classList.add('hidden');
+  }
+}
+
+/* ---------------- overlays ---------------- */
+function hideAllOverlays() {
+  document.getElementById('overlayTitle').classList.add('hidden');
+  document.getElementById('overlayPause').classList.add('hidden');
+  document.getElementById('overlayGameOver').classList.add('hidden');
+}
+function showOverlay(id) { hideAllOverlays(); document.getElementById(id).classList.remove('hidden'); }
+
+/* ---------------- input ---------------- */
+window.addEventListener('keydown', (e) => {
+  const key = e.key;
+  if (state === 'PLAYING') {
+    const map = {
+      ArrowUp: { x: 0, z: -1 }, ArrowDown: { x: 0, z: 1 },
+      ArrowLeft: { x: -1, z: 0 }, ArrowRight: { x: 1, z: 0 },
+      w: { x: 0, z: -1 }, s: { x: 0, z: 1 }, a: { x: -1, z: 0 }, d: { x: 1, z: 0 },
+      W: { x: 0, z: -1 }, S: { x: 0, z: 1 }, A: { x: -1, z: 0 }, D: { x: 1, z: 0 }
+    };
+    const m = map[key];
+    if (m) {
+      e.preventDefault();
+      dirQueue.push(m);
+      if (dirQueue.length > 2) dirQueue.shift();
+    }
+    if (key === 'p' || key === 'P' || key === 'Escape') { e.preventDefault(); togglePause(); }
+    if (key === 'm' || key === 'M') { toggleMute(); }
+    return;
+  }
+  if (state === 'PAUSED') {
+    if (key === 'p' || key === 'P' || key === 'Escape' || key === 'Enter' || key === ' ') { e.preventDefault(); togglePause(); }
+    if (key === 'm' || key === 'M') { toggleMute(); }
+    return;
+  }
+  if ((state === 'TITLE' || state === 'GAMEOVER') && (key === 'Enter' || key === ' ')) {
+    e.preventDefault();
+    startGame();
+  }
+  if (key === 'm' || key === 'M') { toggleMute(); }
+});
+
+document.getElementById('btnStart').addEventListener('click', () => { resumeAudio(); startGame(); });
+document.getElementById('btnAgain').addEventListener('click', () => { resumeAudio(); startGame(); });
+btnMute.addEventListener('click', toggleMute);
+
+/* ---------------- resize ---------------- */
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ---------------- bootstrap ---------------- */
+tryLoadMuted();
+tryLoadBest();
+btnMute.classList.toggle('muted', muted);
+muteTxt.textContent = muted ? 'Sound off' : 'Sound on';
+apple.mesh = createApple();
+initSnake();
+placeBricks();
+spawnApple();
+updateHUD();
+hideAllOverlays();
+showOverlay('overlayTitle');
+
+function animate(ts) {
+  requestAnimationFrame(animate);
+  if (!lastTs) lastTs = ts;
+  let dt = (ts - lastTs) / 1000;
+  lastTs = ts;
+  if (dt > 0.1) dt = 0.1;
+  if (state === 'PLAYING') updateGame(dt);
+  updateCamera(dt);
+  updateHUD();
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

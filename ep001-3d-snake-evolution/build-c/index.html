@@ -1,0 +1,3560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>BRICKCOIL 3D</title>
+<style>
+  :root {
+    --bg-deep: #0b1118;
+    --bg-mid: #162130;
+    --panel-bg: rgba(14, 21, 30, 0.78);
+    --panel-border: rgba(160, 200, 235, 0.16);
+    --panel-highlight: rgba(255, 255, 255, 0.06);
+    --text-main: #f3f7fb;
+    --text-muted: #93a7be;
+    --accent-teal: #2ee6b8;
+    --accent-teal-dim: rgba(46, 230, 184, 0.18);
+    --accent-gold: #ffbe3b;
+    --accent-gold-hot: #ffe285;
+    --accent-gold-glow: rgba(255, 190, 59, 0.45);
+    --accent-brick: #e06d44;
+    --accent-apple: #ff4757;
+    --danger: #ff5b69;
+    --radius-sm: 10px;
+    --radius-md: 14px;
+    --radius-lg: 22px;
+    --font-ui: 'SF Pro Display', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #1d2b3e 0%, #101824 52%, #080d14 100%);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+
+  #game-root {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  #game-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    outline: none;
+  }
+
+  /* Screen-edge reactive vignette for Wrecker mode / Death flash */
+  #fx-vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.22s ease;
+    box-shadow: inset 0 0 90px 18px rgba(255, 186, 40, 0.0);
+    z-index: 4;
+  }
+
+  #fx-vignette.wrecker-active {
+    opacity: 1;
+    box-shadow: inset 0 0 95px 14px rgba(255, 184, 46, 0.34);
+  }
+
+  #fx-vignette.wrecker-warn {
+    animation: warnPulse 0.42s ease-in-out infinite alternate;
+  }
+
+  #fx-vignette.death-flash {
+    opacity: 1;
+    box-shadow: inset 0 0 120px 36px rgba(255, 68, 88, 0.56);
+    transition: opacity 0.06s ease;
+  }
+
+  @keyframes warnPulse {
+    from { box-shadow: inset 0 0 80px 10px rgba(255, 140, 36, 0.14); }
+    to { box-shadow: inset 0 0 115px 22px rgba(255, 200, 62, 0.48); }
+  }
+
+  /* Floating 3D-projected score popups */
+  #popup-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 6;
+  }
+
+  .float-pop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform: translate(-50%, -50%);
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.72), 0 0 16px rgba(0, 0, 0, 0.45);
+    will-change: transform, opacity;
+  }
+
+  /* Top HUD Overlay */
+  #hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 14px;
+    pointer-events: none;
+    z-index: 10;
+    transition: opacity 0.25s ease;
+  }
+
+  #hud.hud-hidden {
+    opacity: 0;
+  }
+
+  .hud-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    pointer-events: auto;
+  }
+
+  .brand-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 var(--panel-highlight);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .brand-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+    background: linear-gradient(135deg, var(--accent-teal), #1bb8ff);
+    box-shadow: 0 0 10px rgba(46, 230, 184, 0.75);
+  }
+
+  .brand-text {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    color: var(--text-main);
+  }
+
+  .stat-pill {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 62px;
+    padding: 5px 11px;
+    border-radius: var(--radius-sm);
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.26), inset 0 1px 0 var(--panel-highlight);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .stat-label {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    line-height: 1.1;
+  }
+
+  .stat-value {
+    font-size: 16px;
+    font-weight: 800;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-main);
+  }
+
+  .stat-pill.score-pill .stat-value { color: var(--accent-teal); }
+  .stat-pill.brick-pill .stat-value { color: #ff9a6c; }
+  .stat-pill.best-pill .stat-value { color: var(--accent-gold); }
+
+  /* Wrecker active timer bar (center HUD) */
+  #wrecker-hud {
+    flex: 1 1 auto;
+    max-width: 280px;
+    min-width: 150px;
+    margin: 0 auto;
+    padding: 7px 12px 8px;
+    border-radius: var(--radius-md);
+    background: rgba(24, 18, 8, 0.86);
+    border: 1px solid rgba(255, 198, 70, 0.58);
+    box-shadow: 0 0 24px rgba(255, 184, 42, 0.3), inset 0 1px 0 rgba(255, 240, 190, 0.22);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    opacity: 0;
+    transform: translateY(-10px) scale(0.95);
+    transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+    pointer-events: none;
+  }
+
+  #wrecker-hud.active {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  #wrecker-hud.warning {
+    border-color: rgba(255, 110, 72, 0.88);
+    box-shadow: 0 0 24px rgba(255, 120, 48, 0.45);
+  }
+
+  .wrecker-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 5px;
+  }
+
+  .wrecker-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    color: var(--accent-gold-hot);
+  }
+
+  .wrecker-combo {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(255, 190, 59, 0.24);
+    border: 1px solid rgba(255, 224, 130, 0.55);
+    font-size: 10px;
+    font-weight: 900;
+    color: #fff2be;
+    opacity: 0;
+    transform: scale(0.8);
+    transition: opacity 0.15s ease, transform 0.18s cubic-bezier(0.2, 1.4, 0.4, 1);
+  }
+
+  .wrecker-combo.show {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .wrecker-time {
+    font-size: 12px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: #fff3cc;
+  }
+
+  .wrecker-track {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+  }
+
+  #wrecker-fill {
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #ff8f24 0%, #ffd24d 58%, #fff1a8 100%);
+    box-shadow: 0 0 12px rgba(255, 204, 68, 0.8);
+    transform-origin: left center;
+    transition: background 0.2s ease;
+  }
+
+  #wrecker-hud.warning #wrecker-fill {
+    background: linear-gradient(90deg, #ff4757 0%, #ff9f43 100%);
+  }
+
+  /* Icon buttons */
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 38px;
+    min-width: 38px;
+    padding: 0 11px;
+    border-radius: var(--radius-sm);
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.26), inset 0 1px 0 var(--panel-highlight);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    pointer-events: auto;
+  }
+
+  .icon-btn:hover {
+    background: rgba(28, 40, 56, 0.92);
+    border-color: rgba(180, 218, 250, 0.34);
+  }
+
+  .icon-btn:active {
+    transform: scale(0.95);
+  }
+
+  .icon-btn.muted {
+    color: #ff8e96;
+    border-color: rgba(255, 110, 124, 0.35);
+  }
+
+  .icon-btn svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+  }
+
+  /* Controls Hint Footer */
+  #controls-hint {
+    position: absolute;
+    left: 50%;
+    bottom: 11px;
+    transform: translateX(-50%);
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(11, 17, 25, 0.64);
+    border: 1px solid rgba(160, 200, 235, 0.14);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 9;
+    transition: opacity 0.25s ease;
+  }
+
+  #controls-hint kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    margin: 0 2px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  #controls-hint.hint-hidden {
+    opacity: 0;
+  }
+
+  /* Compact touch D-pad for coarse-pointer devices only */
+  #touch-pad {
+    position: absolute;
+    right: 16px;
+    bottom: 42px;
+    display: none;
+    grid-template-columns: repeat(3, 46px);
+    grid-template-rows: repeat(3, 46px);
+    gap: 6px;
+    z-index: 12;
+  }
+
+  @media (pointer: coarse) {
+    #touch-pad.show-pad { display: grid; }
+    #controls-hint { display: none; }
+  }
+
+  .pad-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    background: rgba(16, 25, 36, 0.72);
+    border: 1px solid rgba(165, 205, 240, 0.24);
+    color: var(--text-main);
+    font-size: 16px;
+    font-weight: 800;
+    backdrop-filter: blur(8px);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .pad-btn:active {
+    background: rgba(46, 230, 184, 0.28);
+    border-color: var(--accent-teal);
+  }
+
+  .pad-up { grid-column: 2; grid-row: 1; }
+  .pad-left { grid-column: 1; grid-row: 2; }
+  .pad-right { grid-column: 3; grid-row: 2; }
+  .pad-down { grid-column: 2; grid-row: 3; }
+
+  /* Fullscreen Modal Overlays (Title, Pause, Game Over) */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    z-index: 20;
+    background: radial-gradient(circle at 50% 45%, rgba(10, 16, 24, 0.26) 0%, rgba(7, 11, 18, 0.66) 100%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.26s ease;
+  }
+
+  .overlay.visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  #overlay-title.visible {
+    background: radial-gradient(circle at 50% 50%, rgba(10, 16, 24, 0.14) 0%, rgba(7, 11, 18, 0.56) 100%);
+  }
+
+  .modal-card {
+    width: 100%;
+    max-width: 440px;
+    padding: 28px 26px 24px;
+    border-radius: var(--radius-lg);
+    background: rgba(13, 20, 29, 0.84);
+    border: 1px solid rgba(175, 210, 242, 0.2);
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    text-align: center;
+    transform: translateY(14px) scale(0.97);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .overlay.visible .modal-card {
+    transform: translateY(0) scale(1);
+  }
+
+  .title-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 11px;
+    margin-bottom: 12px;
+    border-radius: 999px;
+    background: rgba(46, 230, 184, 0.11);
+    border: 1px solid rgba(46, 230, 184, 0.32);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    color: var(--accent-teal);
+    text-transform: uppercase;
+  }
+
+  .game-title {
+    font-size: clamp(32px, 6vw, 44px);
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    line-height: 1.02;
+    margin-bottom: 10px;
+    background: linear-gradient(125deg, #f6fbff 12%, #6cf5d0 52%, #ffbe58 96%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  }
+
+  .game-tagline {
+    font-size: 14px;
+    line-height: 1.48;
+    color: var(--text-muted);
+    margin-bottom: 20px;
+  }
+
+  .legend-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+
+  .legend-item {
+    padding: 10px 8px;
+    border-radius: var(--radius-sm);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .legend-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+  }
+
+  .swatch-apple {
+    background: radial-gradient(circle at 35% 32%, #ff8fa0, #ff2e47 70%, #8c0c1f);
+    box-shadow: 0 0 12px rgba(255, 68, 92, 0.65);
+  }
+
+  .swatch-wrecker {
+    border-radius: 4px;
+    transform: rotate(45deg);
+    background: radial-gradient(circle at 35% 35%, #fff5be, #ffba31 70%, #c96c00);
+    box-shadow: 0 0 14px rgba(255, 194, 56, 0.85);
+  }
+
+  .swatch-brick {
+    border-radius: 3px;
+    width: 18px;
+    height: 13px;
+    background: linear-gradient(180deg, #df6f46 0%, #b54527 100%);
+    box-shadow: 0 0 10px rgba(212, 92, 54, 0.45);
+  }
+
+  .legend-name {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--text-main);
+  }
+
+  .legend-desc {
+    font-size: 10px;
+    color: var(--text-muted);
+    line-height: 1.25;
+  }
+
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    width: 100%;
+    padding: 14px 22px;
+    border: none;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #2ee6b8 0%, #14c99b 52%, #19a8d4 100%);
+    color: #06211c;
+    font-family: var(--font-ui);
+    font-size: 15px;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: 0 10px 28px rgba(34, 214, 174, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    transition: transform 0.12s ease, box-shadow 0.15s ease, filter 0.15s ease;
+  }
+
+  .btn-primary:hover {
+    filter: brightness(1.07);
+    transform: translateY(-1px);
+    box-shadow: 0 14px 34px rgba(34, 214, 174, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  }
+
+  .btn-primary:active {
+    transform: translateY(1px) scale(0.99);
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: 11px 18px;
+    margin-top: 9px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+
+  .btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+
+  .modal-meta {
+    margin-top: 12px;
+    font-size: 11px;
+    color: var(--text-muted);
+    letter-spacing: 0.03em;
+  }
+
+  .best-ribbon {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin: 0 auto 14px;
+    padding: 4px 12px;
+    width: fit-content;
+    border-radius: 999px;
+    background: rgba(255, 190, 59, 0.16);
+    border: 1px solid rgba(255, 198, 70, 0.44);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: var(--accent-gold-hot);
+  }
+
+  .best-ribbon.show {
+    display: inline-flex;
+  }
+
+  .cause-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    margin-bottom: 12px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    background: rgba(255, 91, 105, 0.14);
+    border: 1px solid rgba(255, 91, 105, 0.42);
+    color: #ff9aa3;
+  }
+
+  .cause-badge.brick {
+    background: rgba(224, 109, 68, 0.18);
+    border-color: rgba(235, 130, 88, 0.5);
+    color: #ffb291;
+  }
+
+  .cause-badge.boundary {
+    background: rgba(116, 178, 255, 0.16);
+    border-color: rgba(130, 190, 255, 0.44);
+    color: #a8d2ff;
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 9px;
+    margin: 16px 0 20px;
+  }
+
+  .stat-tile {
+    padding: 11px 12px;
+    border-radius: var(--radius-sm);
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    text-align: left;
+  }
+
+  .stat-tile .k {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 3px;
+  }
+
+  .stat-tile .v {
+    font-size: 21px;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-main);
+  }
+
+  .stat-tile.hl-score .v { color: var(--accent-teal); }
+  .stat-tile.hl-brick .v { color: #ff9d70; }
+  .stat-tile.hl-best .v { color: var(--accent-gold); }
+
+  #webgl-error {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    text-align: center;
+    background: #0d141d;
+    z-index: 40;
+  }
+
+  #webgl-error.show { display: flex; }
+
+  /* Tight viewport tuning (narrow iframes / short height) */
+  @media (max-width: 720px) {
+    #hud { padding: 8px 10px; gap: 6px; }
+    .brand-pill { display: none; }
+    .stat-pill { min-width: 50px; padding: 4px 8px; }
+    .stat-label { font-size: 8px; }
+    .stat-value { font-size: 14px; }
+    #wrecker-hud { min-width: 120px; padding: 5px 9px 6px; }
+    .icon-btn { height: 34px; min-width: 34px; padding: 0 8px; }
+    .icon-btn .btn-label { display: none; }
+    .modal-card { padding: 20px 18px 18px; }
+    .legend-row { gap: 6px; }
+    #controls-hint { font-size: 10px; padding: 5px 10px; bottom: 8px; }
+  }
+
+  @media (max-height: 540px) {
+    .modal-card { padding: 16px 20px; max-width: 480px; }
+    .game-tagline { margin-bottom: 12px; font-size: 13px; }
+    .legend-row { margin-bottom: 12px; }
+    .stats-grid { margin: 10px 0 14px; gap: 7px; }
+    .stat-tile { padding: 8px 10px; }
+    .stat-tile .v { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+<div id="game-root">
+  <canvas id="game-canvas" aria-label="BRICKCOIL 3D Arena"></canvas>
+  <div id="fx-vignette"></div>
+  <div id="popup-layer"></div>
+
+  <!-- HUD -->
+  <header id="hud" class="hud-hidden">
+    <div class="hud-group">
+      <div class="brand-pill">
+        <span class="brand-dot"></span>
+        <span class="brand-text">BRICKCOIL 3D</span>
+      </div>
+      <div class="stat-pill score-pill">
+        <span class="stat-label">Score</span>
+        <span class="stat-value" id="hud-score">0</span>
+      </div>
+      <div class="stat-pill best-pill">
+        <span class="stat-label">Best</span>
+        <span class="stat-value" id="hud-best">0</span>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">Length</span>
+        <span class="stat-value" id="hud-length">4</span>
+      </div>
+      <div class="stat-pill brick-pill">
+        <span class="stat-label">Smashed</span>
+        <span class="stat-value" id="hud-bricks">0</span>
+      </div>
+    </div>
+
+    <div id="wrecker-hud" aria-live="polite">
+      <div class="wrecker-row">
+        <div class="wrecker-title">
+          <span>WRECKER</span>
+          <span class="wrecker-combo" id="hud-combo">×2</span>
+        </div>
+        <span class="wrecker-time" id="hud-wrecker-time">8.0s</span>
+      </div>
+      <div class="wrecker-track">
+        <div id="wrecker-fill"></div>
+      </div>
+    </div>
+
+    <div class="hud-group">
+      <button type="button" class="icon-btn" id="btn-mute" title="Toggle Sound (M)" aria-label="Toggle Sound">
+        <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+        <span class="btn-label" id="mute-label">SFX</span>
+      </button>
+      <button type="button" class="icon-btn" id="btn-pause" title="Pause (P / Esc)" aria-label="Pause Game" style="display:none">
+        <svg id="icon-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+          <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+        </svg>
+        <span class="btn-label">Pause</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="controls-hint" class="hint-hidden">
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> Move &nbsp;·&nbsp;
+    <kbd>P</kbd>/<kbd>Esc</kbd> Pause &nbsp;·&nbsp;
+    <kbd>M</kbd> Mute
+  </div>
+
+  <div id="touch-pad" aria-label="Directional Controls">
+    <button type="button" class="pad-btn pad-up" data-dir="up" aria-label="Move Up">▲</button>
+    <button type="button" class="pad-btn pad-left" data-dir="left" aria-label="Move Left">◀</button>
+    <button type="button" class="pad-btn pad-right" data-dir="right" aria-label="Move Right">▶</button>
+    <button type="button" class="pad-btn pad-down" data-dir="down" aria-label="Move Down">▼</button>
+  </div>
+
+  <!-- TITLE OVERLAY -->
+  <section id="overlay-title" class="overlay visible" role="dialog" aria-modal="true" aria-label="BRICKCOIL 3D Start Screen">
+    <div class="modal-card">
+      <div class="title-eyebrow">3D Arcade Arena</div>
+      <h1 class="game-title">BRICKCOIL 3D</h1>
+      <p class="game-tagline">Grow your coil on core-fruit, trigger the Wrecker core, and blast through terracotta walls before the timer runs dry.</p>
+
+      <div class="best-ribbon" id="title-best-ribbon">BEST <span id="title-best-val">0</span></div>
+
+      <div class="legend-row">
+        <div class="legend-item">
+          <div class="legend-swatch swatch-apple"></div>
+          <div class="legend-name">Core-Fruit</div>
+          <div class="legend-desc">+10 pts · +1 length</div>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch swatch-wrecker"></div>
+          <div class="legend-name">Wrecker</div>
+          <div class="legend-desc">8s smash armor</div>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch swatch-brick"></div>
+          <div class="legend-name">Brick Wall</div>
+          <div class="legend-desc">Hazard or +50 combo</div>
+        </div>
+      </div>
+
+      <button type="button" class="btn-primary" id="btn-play">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+        Play
+      </button>
+      <div class="modal-meta">WASD / Arrows · Swipe on touch · Press Enter or Space</div>
+    </div>
+  </section>
+
+  <!-- PAUSE OVERLAY -->
+  <section id="overlay-pause" class="overlay" role="dialog" aria-modal="true" aria-label="Game Paused">
+    <div class="modal-card">
+      <div class="title-eyebrow">Paused</div>
+      <h2 class="game-title" style="font-size:32px; margin-bottom:8px;">HOLD POSITION</h2>
+      <p class="game-tagline" style="margin-bottom:18px;">Score <strong id="pause-score" style="color:var(--accent-teal)">0</strong> &nbsp;·&nbsp; Length <strong id="pause-length" style="color:#fff">4</strong> &nbsp;·&nbsp; Bricks <strong id="pause-bricks" style="color:#ff9d70">0</strong></p>
+      <button type="button" class="btn-primary" id="btn-resume">Resume</button>
+      <button type="button" class="btn-secondary" id="btn-restart-pause">Restart Run</button>
+      <div class="modal-meta">Press P, Esc, or Space to continue</div>
+    </div>
+  </section>
+
+  <!-- GAME OVER OVERLAY -->
+  <section id="overlay-gameover" class="overlay" role="dialog" aria-modal="true" aria-label="Game Over">
+    <div class="modal-card">
+      <div class="cause-badge" id="go-cause-badge">BOUNDARY WALL</div>
+      <h2 class="game-title" style="font-size:34px; margin-bottom:8px;">RUN OVER</h2>
+      <div class="best-ribbon" id="go-new-best">★ NEW BEST SCORE ★</div>
+
+      <div class="stats-grid">
+        <div class="stat-tile hl-score">
+          <div class="k">Final Score</div>
+          <div class="v" id="go-score">0</div>
+        </div>
+        <div class="stat-tile hl-best">
+          <div class="k">Best Score</div>
+          <div class="v" id="go-best">0</div>
+        </div>
+        <div class="stat-tile hl-brick">
+          <div class="k">Bricks Smashed</div>
+          <div class="v" id="go-bricks">0</div>
+        </div>
+        <div class="stat-tile">
+          <div class="k">Length</div>
+          <div class="v" id="go-length">4</div>
+        </div>
+      </div>
+
+      <button type="button" class="btn-primary" id="btn-play-again">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+          <polyline points="3 3 3 8 8 8"></polyline>
+        </svg>
+        Play Again
+      </button>
+      <div class="modal-meta" id="go-extra-meta">Apples eaten: 0 · Press Enter or Space</div>
+    </div>
+  </section>
+
+  <div id="webgl-error">
+    <div class="modal-card" style="opacity:1; transform:none;">
+      <h2 class="game-title" style="font-size:26px;">WebGL Unavailable</h2>
+      <p class="game-tagline" style="margin-bottom:0;">BRICKCOIL 3D requires WebGL to render the 3D arena. Please enable hardware acceleration or use a WebGL-capable browser.</p>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from './three.module.js';
+
+/* ============================================================================
+   BRICKCOIL 3D — Configuration & Pure Helpers
+   ============================================================================ */
+const GRID_SIZE = 18;
+const TILE_SIZE = 1;
+const HALF_BOARD = GRID_SIZE / 2;
+const BOARD_OFFSET = (GRID_SIZE - 1) / 2; // 8.5 -> grid 0..17 maps to -8.5..+8.5
+
+const BASE_STEP_INTERVAL = 0.155;
+const MIN_STEP_INTERVAL = 0.078;
+const STEP_SPEEDUP_PER_APPLE = 0.0022;
+
+const WRECKER_DURATION = 8.0;
+const WRECKER_WARN_TIME = 2.0;
+const COMBO_WINDOW = 2.4;
+const BRICK_BASE_POINTS = 50;
+const BRICK_COMBO_STEP = 25;
+const BRICK_MAX_POINTS = 200;
+const WAVE_CLEAR_BONUS = 100;
+const APPLE_POINTS = 10;
+
+const POWERUP_FIRST_DELAY = 5.5;
+const POWERUP_FIRST_APPLES = 2;
+const POWERUP_RESPAWN_MIN = 8.5;
+const POWERUP_RESPAWN_MAX = 12.0;
+const POWERUP_FIELD_LIFETIME = 16.0;
+
+const WAVE_REPLENISH_THRESHOLD = 4;
+const WAVE_TELEGRAPH_TIME = 1.35;
+const HITSTOP_SMASH = 0.028;
+
+const STORAGE_BEST_KEY = 'brickcoil3d_best_v1';
+const STORAGE_MUTE_KEY = 'brickcoil3d_muted_v1';
+
+const DIRS = Object.freeze({
+  up:    { x: 0,  z: -1, yaw: Math.PI },
+  down:  { x: 0,  z: 1,  yaw: 0 },
+  left:  { x: -1, z: 0,  yaw: -Math.PI / 2 },
+  right: { x: 1,  z: 0,  yaw: Math.PI / 2 },
+});
+
+const KEY_TO_DIR = {
+  ArrowUp: 'up',    KeyW: 'up',
+  ArrowDown: 'down',  KeyS: 'down',
+  ArrowLeft: 'left',  KeyA: 'left',
+  ArrowRight: 'right', KeyD: 'right',
+};
+
+const DIR_LIST = [DIRS.up, DIRS.down, DIRS.left, DIRS.right];
+
+const cellKey = (x, z) => `${x},${z}`;
+const isInsideGrid = (x, z) => x >= 0 && x < GRID_SIZE && z >= 0 && z < GRID_SIZE;
+const gridToWorld = (x, z) => ({ x: x - BOARD_OFFSET, z: z - BOARD_OFFSET });
+const isOppositeDir = (a, b) => a && b && a.x === -b.x && a.z === -b.z;
+const sameDir = (a, b) => a && b && a.x === b.x && a.z === b.z;
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+function safeReadStorage(key, fallback) {
+  try {
+    const val = window.localStorage.getItem(key);
+    return val === null ? fallback : val;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeWriteStorage(key, value) {
+  try {
+    window.localStorage.setItem(key, String(value));
+  } catch {
+    // Ignore SecurityError / QuotaExceededError in sandboxed iframes
+  }
+}
+
+/* Hand-crafted fair symmetrical brick formations (18x18 grid, outer ring clear,
+   wide cross corridors, generous spawn lane at row 9 cols 2..11). */
+const BRICK_LAYOUTS = [
+  // Layout 0: Foundry Pillars
+  [
+    // Corner L-brackets inset 2 tiles from wall
+    [2,2],[3,2],[2,3],
+    [15,2],[14,2],[15,3],
+    [2,15],[3,15],[2,14],
+    [15,15],[14,15],[15,14],
+    // Center flanking bars
+    [7,5],[8,5],[10,5],[11,5],
+    [7,12],[8,12],[10,12],[11,12],
+    // Mid vertical accent blocks (outside spawn row)
+    [5,6],[12,6],[5,11],[12,11],
+  ],
+  // Layout 1: Crucible Gates
+  [
+    [4,3],[5,3],[6,3],
+    [11,3],[12,3],[13,3],
+    [4,14],[5,14],[6,14],
+    [11,14],[12,14],[13,14],
+    [3,6],[3,7],[14,6],[14,7],
+    [3,10],[3,11],[14,10],[14,11],
+    [8,6],[9,6],[8,11],[9,11],
+  ],
+  // Layout 2: Quarry Steps
+  [
+    [2,4],[3,4],[3,3],
+    [14,3],[14,4],[15,4],
+    [2,13],[3,13],[3,14],
+    [14,14],[14,13],[15,13],
+    [6,6],[7,6],[10,6],[11,6],
+    [6,11],[7,11],[10,11],[11,11],
+    [8,2],[9,2],[8,15],[9,15],
+  ],
+];
+
+function computeReachableCount(blockedSet, startX, startZ) {
+  if (blockedSet.has(cellKey(startX, startZ))) return 0;
+  const visited = new Uint8Array(GRID_SIZE * GRID_SIZE);
+  const queue = new Int16Array(GRID_SIZE * GRID_SIZE);
+  let qHead = 0, qTail = 0;
+  const startIdx = startZ * GRID_SIZE + startX;
+  visited[startIdx] = 1;
+  queue[qTail++] = startIdx;
+  while (qHead < qTail) {
+    const idx = queue[qHead++];
+    const x = idx % GRID_SIZE;
+    const z = (idx - x) / GRID_SIZE;
+    for (let i = 0; i < 4; i++) {
+      const nx = x + DIR_LIST[i].x;
+      const nz = z + DIR_LIST[i].z;
+      if (!isInsideGrid(nx, nz)) continue;
+      const nIdx = nz * GRID_SIZE + nx;
+      if (visited[nIdx]) continue;
+      if (blockedSet.has(cellKey(nx, nz))) continue;
+      visited[nIdx] = 1;
+      queue[qTail++] = nIdx;
+    }
+  }
+  return qTail;
+}
+
+function getReachableSet(blockedSet, startX, startZ) {
+  const reachable = new Set();
+  if (blockedSet.has(cellKey(startX, startZ))) return reachable;
+  const visited = new Uint8Array(GRID_SIZE * GRID_SIZE);
+  const queue = new Int16Array(GRID_SIZE * GRID_SIZE);
+  let qHead = 0, qTail = 0;
+  const startIdx = startZ * GRID_SIZE + startX;
+  visited[startIdx] = 1;
+  queue[qTail++] = startIdx;
+  reachable.add(cellKey(startX, startZ));
+  while (qHead < qTail) {
+    const idx = queue[qHead++];
+    const x = idx % GRID_SIZE;
+    const z = (idx - x) / GRID_SIZE;
+    for (let i = 0; i < 4; i++) {
+      const nx = x + DIR_LIST[i].x;
+      const nz = z + DIR_LIST[i].z;
+      if (!isInsideGrid(nx, nz)) continue;
+      const nIdx = nz * GRID_SIZE + nx;
+      if (visited[nIdx]) continue;
+      const k = cellKey(nx, nz);
+      if (blockedSet.has(k)) continue;
+      visited[nIdx] = 1;
+      queue[qTail++] = nIdx;
+      reachable.add(k);
+    }
+  }
+  return reachable;
+}
+
+/* ============================================================================
+   Procedural Web Audio API Synthesizer
+   ============================================================================ */
+class SoundEngine {
+  constructor(initialMuted = false) {
+    this.ctx = null;
+    this.noiseBuffer = null;
+    this.muted = initialMuted;
+  }
+
+  unlock() {
+    try {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        this.ctx = new AudioCtx();
+        this.buildNoiseBuffer();
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    } catch {
+      this.ctx = null;
+    }
+  }
+
+  buildNoiseBuffer() {
+    if (!this.ctx) return;
+    const sampleRate = this.ctx.sampleRate;
+    const length = Math.floor(sampleRate * 0.6);
+    const buffer = this.ctx.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buffer;
+  }
+
+  setMuted(flag) {
+    this.muted = Boolean(flag);
+  }
+
+  ready() {
+    return !this.muted && this.ctx && this.ctx.state === 'running';
+  }
+
+  playTone(freqStart, freqEnd, duration, type = 'sine', gainPeak = 0.14, delay = 0) {
+    if (!this.ready()) return;
+    try {
+      const t = this.ctx.currentTime + delay;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, t);
+      if (freqEnd !== freqStart) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t + duration);
+      }
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(gainPeak, t + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + duration + 0.02);
+    } catch {}
+  }
+
+  playNoise(filterType, freqStart, freqEnd, q, duration, gainPeak, delay = 0) {
+    if (!this.ready() || !this.noiseBuffer) return;
+    try {
+      const t = this.ctx.currentTime + delay;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = filterType;
+      filter.frequency.setValueAtTime(freqStart, t);
+      if (freqEnd !== freqStart) {
+        filter.frequency.exponentialRampToValueAtTime(Math.max(60, freqEnd), t + duration);
+      }
+      filter.Q.value = q;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(gainPeak, t + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      src.start(t);
+      src.stop(t + duration + 0.02);
+    } catch {}
+  }
+
+  playTurn() {
+    this.playTone(185, 115, 0.032, 'triangle', 0.024);
+  }
+
+  playApple(streak = 0) {
+    const pitchBoost = Math.pow(1.03, Math.min(streak, 10));
+    this.playNoise('bandpass', 1800, 900, 1.4, 0.045, 0.09);
+    this.playTone(523.25 * pitchBoost, 587.33 * pitchBoost, 0.085, 'triangle', 0.12, 0.0);
+    this.playTone(783.99 * pitchBoost, 1046.5 * pitchBoost, 0.16, 'sine', 0.11, 0.045);
+  }
+
+  playPowerUp() {
+    const notes = [293.66, 440, 587.33, 739.99, 880];
+    notes.forEach((n, idx) => {
+      this.playTone(n, n * 1.015, 0.24, idx % 2 === 0 ? 'triangle' : 'sine', 0.11, idx * 0.042);
+    });
+    this.playNoise('highpass', 1200, 4200, 1.0, 0.26, 0.04, 0.06);
+  }
+
+  playBrickSmash(combo = 1) {
+    const mult = 1 + Math.min(combo - 1, 6) * 0.09;
+    // Heavy sub punch + masonry crackle + ceramic shard ring
+    this.playTone(125 * mult, 34, 0.19, 'sawtooth', 0.15);
+    this.playNoise('lowpass', 1650, 260, 0.9, 0.22, 0.24);
+    this.playNoise('bandpass', 2800 * mult, 1100, 2.2, 0.11, 0.12, 0.015);
+    this.playTone(620 * mult, 980 * mult, 0.12, 'triangle', 0.075, 0.025);
+  }
+
+  playWaveClear() {
+    this.playTone(392, 392, 0.11, 'triangle', 0.11, 0.0);
+    this.playTone(523.25, 523.25, 0.12, 'triangle', 0.11, 0.07);
+    this.playTone(659.25, 783.99, 0.24, 'sine', 0.13, 0.14);
+  }
+
+  playWaveSpawn() {
+    this.playTone(92, 58, 0.16, 'triangle', 0.09);
+    this.playNoise('lowpass', 420, 180, 1.2, 0.14, 0.07);
+  }
+
+  playWarnTick() {
+    this.playTone(920, 680, 0.065, 'sine', 0.06);
+  }
+
+  playPowerDown() {
+    this.playTone(520, 140, 0.26, 'triangle', 0.09);
+  }
+
+  playGameOver() {
+    this.playTone(185, 52, 0.42, 'sawtooth', 0.15, 0.0);
+    this.playTone(233, 68, 0.36, 'triangle', 0.12, 0.06);
+    this.playNoise('lowpass', 950, 140, 0.8, 0.32, 0.18, 0.0);
+  }
+
+  playUiClick() {
+    this.playTone(460, 620, 0.055, 'sine', 0.065);
+  }
+}
+
+/* ============================================================================
+   Procedural PBR Texture & Environment Generators
+   ============================================================================ */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+function configureTexture(canvas, isColor = true, repeatX = 1, repeatY = 1, maxAniso = 8) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = maxAniso;
+  if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createFloorTextures(maxAniso) {
+  const size = 512;
+  const cells = 2; // 2x2 checkerboard pattern repeated 9x9 -> 18x18 crisp tiles!
+  const step = size / cells;
+  const rng = mulberry32(1042);
+
+  const cMap = makeCanvas(size, size);
+  const cBump = makeCanvas(size, size);
+  const cRough = makeCanvas(size, size);
+  const ctxM = cMap.getContext('2d');
+  const ctxB = cBump.getContext('2d');
+  const ctxR = cRough.getContext('2d');
+
+  ctxM.fillStyle = '#0f1620';
+  ctxM.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#202020';
+  ctxB.fillRect(0, 0, size, size);
+  ctxR.fillStyle = '#b0b0b0';
+  ctxR.fillRect(0, 0, size, size);
+
+  for (let cy = 0; cy < cells; cy++) {
+    for (let cx = 0; cx < cells; cx++) {
+      const even = (cx + cy) % 2 === 0;
+      const x0 = cx * step;
+      const y0 = cy * step;
+      const pad = 6;
+      const tw = step - pad * 2;
+
+      // Subtle beveled slab base
+      const grad = ctxM.createLinearGradient(x0, y0, x0 + step, y0 + step);
+      if (even) {
+        grad.addColorStop(0, '#233041');
+        grad.addColorStop(1, '#1a2533');
+      } else {
+        grad.addColorStop(0, '#1d2735');
+        grad.addColorStop(1, '#161f2b');
+      }
+      ctxM.fillStyle = grad;
+      ctxM.fillRect(x0 + pad, y0 + pad, tw, tw);
+
+      // Subtle inner chamfer border
+      ctxM.strokeStyle = even ? 'rgba(130, 175, 220, 0.11)' : 'rgba(110, 155, 200, 0.08)';
+      ctxM.lineWidth = 2;
+      ctxM.strokeRect(x0 + pad + 1.5, y0 + pad + 1.5, tw - 3, tw - 3);
+
+      // Micro-grain brushed surface
+      for (let i = 0; i < 420; i++) {
+        const px = x0 + pad + rng() * tw;
+        const py = y0 + pad + rng() * tw;
+        const len = 3 + rng() * 14;
+        const alpha = 0.018 + rng() * 0.025;
+        ctxM.fillStyle = rng() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha * 1.4})`;
+        ctxM.fillRect(px, py, len, 1);
+      }
+
+      // Corner recessed dots for industrial miniature look
+      const d = 20;
+      const corners = [
+        [x0 + d, y0 + d], [x0 + step - d, y0 + d],
+        [x0 + d, y0 + step - d], [x0 + step - d, y0 + step - d],
+      ];
+      for (const [rx, ry] of corners) {
+        ctxM.fillStyle = 'rgba(8, 12, 18, 0.55)';
+        ctxM.beginPath();
+        ctxM.arc(rx, ry, 3.2, 0, Math.PI * 2);
+        ctxM.fill();
+        ctxM.fillStyle = 'rgba(140, 185, 225, 0.16)';
+        ctxM.beginPath();
+        ctxM.arc(rx + 0.6, ry + 0.6, 1.3, 0, Math.PI * 2);
+        ctxM.fill();
+      }
+
+      // Bump map slab elevation
+      ctxB.fillStyle = even ? '#d8d8d8' : '#c8c8c8';
+      ctxB.fillRect(x0 + pad, y0 + pad, tw, tw);
+      ctxB.strokeStyle = '#686868';
+      ctxB.lineWidth = 4;
+      ctxB.strokeRect(x0 + pad + 2, y0 + pad + 2, tw - 4, tw - 4);
+      for (const [rx, ry] of corners) {
+        ctxB.fillStyle = '#303030';
+        ctxB.beginPath();
+        ctxB.arc(rx, ry, 3.5, 0, Math.PI * 2);
+        ctxB.fill();
+      }
+
+      // Roughness variation (grooves rough, tile tops satin-matte)
+      ctxR.fillStyle = even ? '#7c7c7c' : '#888888';
+      ctxR.fillRect(x0 + pad, y0 + pad, tw, tw);
+      for (let i = 0; i < 160; i++) {
+        const px = x0 + pad + rng() * tw;
+        const py = y0 + pad + rng() * tw;
+        const shade = Math.floor(110 + rng() * 55);
+        ctxR.fillStyle = `rgb(${shade},${shade},${shade})`;
+        ctxR.fillRect(px, py, 6 + rng() * 14, 2);
+      }
+    }
+  }
+
+  return {
+    map: configureTexture(cMap, true, HALF_BOARD, HALF_BOARD, maxAniso),
+    bumpMap: configureTexture(cBump, false, HALF_BOARD, HALF_BOARD, maxAniso),
+    roughnessMap: configureTexture(cRough, false, HALF_BOARD, HALF_BOARD, maxAniso),
+  };
+}
+
+function createBrickTextures(maxAniso) {
+  const size = 256;
+  const rng = mulberry32(4209);
+  const cMap = makeCanvas(size, size);
+  const cBump = makeCanvas(size, size);
+  const ctxM = cMap.getContext('2d');
+  const ctxB = cBump.getContext('2d');
+
+  // Warm sandy mortar base
+  ctxM.fillStyle = '#8b7e72';
+  ctxM.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#323232';
+  ctxB.fillRect(0, 0, size, size);
+
+  const rows = 4;
+  const cols = 2;
+  const rowH = size / rows;
+  const colW = size / cols;
+  const mortar = 7;
+
+  const palette = ['#c75432', '#b94828', '#d4613b', '#ad4325', '#cc5a36'];
+
+  for (let r = 0; r < rows; r++) {
+    const offset = (r % 2) * (colW / 2);
+    for (let c = -1; c <= cols; c++) {
+      const bx = c * colW + offset + mortar / 2;
+      const by = r * rowH + mortar / 2;
+      const bw = colW - mortar;
+      const bh = rowH - mortar;
+
+      const base = palette[Math.floor(rng() * palette.length)];
+      ctxM.fillStyle = base;
+      ctxM.fillRect(bx, by, bw, bh);
+
+      // Subtle kiln gradient inside brick face
+      const g = ctxM.createLinearGradient(bx, by, bx, by + bh);
+      g.addColorStop(0, 'rgba(255, 210, 175, 0.22)');
+      g.addColorStop(0.55, 'rgba(0,0,0,0)');
+      g.addColorStop(1, 'rgba(40, 12, 6, 0.28)');
+      ctxM.fillStyle = g;
+      ctxM.fillRect(bx, by, bw, bh);
+
+      // Raised brick in bump map
+      const bhShade = Math.floor(205 + rng() * 40);
+      ctxB.fillStyle = `rgb(${bhShade},${bhShade},${bhShade})`;
+      ctxB.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
+
+      // Surface pitting & mineral speckles
+      for (let s = 0; s < 55; s++) {
+        const px = bx + rng() * bw;
+        const py = by + rng() * bh;
+        const sz = 1 + rng() * 3.2;
+        ctxM.fillStyle = rng() > 0.45 ? 'rgba(65, 20, 10, 0.24)' : 'rgba(255, 205, 160, 0.16)';
+        ctxM.fillRect(px, py, sz, sz);
+        ctxB.fillStyle = rng() > 0.5 ? 'rgba(90,90,90,0.5)' : 'rgba(255,255,255,0.3)';
+        ctxB.fillRect(px, py, sz, sz);
+      }
+
+      // Chipped crisp top highlight edge
+      ctxM.fillStyle = 'rgba(255, 224, 195, 0.22)';
+      ctxM.fillRect(bx + 2, by + 1, bw - 4, 2);
+    }
+  }
+
+  return {
+    map: configureTexture(cMap, true, 1, 1, maxAniso),
+    bumpMap: configureTexture(cBump, false, 1, 1, maxAniso),
+  };
+}
+
+function createOuterWallTextures(maxAniso) {
+  const size = 256;
+  const rng = mulberry32(9001);
+  const cMap = makeCanvas(size, size);
+  const cBump = makeCanvas(size, size);
+  const ctxM = cMap.getContext('2d');
+  const ctxB = cBump.getContext('2d');
+
+  // Dark forged slate-steel base
+  const g = ctxM.createLinearGradient(0, 0, 0, size);
+  g.addColorStop(0, '#3a4657');
+  g.addColorStop(0.5, '#2a3342');
+  g.addColorStop(1, '#1d2430');
+  ctxM.fillStyle = g;
+  ctxM.fillRect(0, 0, size, size);
+
+  ctxB.fillStyle = '#909090';
+  ctxB.fillRect(0, 0, size, size);
+
+  // Subtle horizontal armor ribs
+  for (let y = 0; y < size; y += 64) {
+    ctxM.fillStyle = 'rgba(0,0,0,0.38)';
+    ctxM.fillRect(0, y, size, 4);
+    ctxM.fillStyle = 'rgba(170,210,255,0.12)';
+    ctxM.fillRect(0, y + 4, size, 2);
+    ctxB.fillStyle = '#404040';
+    ctxB.fillRect(0, y, size, 5);
+  }
+
+  // Fine industrial brushed noise
+  for (let i = 0; i < 650; i++) {
+    const px = rng() * size;
+    const py = rng() * size;
+    ctxM.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.045)';
+    ctxM.fillRect(px, py, 8 + rng() * 18, 1);
+  }
+
+  // Crisp subtle chevron caution stripe band near bottom
+  ctxM.save();
+  ctxM.beginPath();
+  ctxM.rect(0, size - 44, size, 22);
+  ctxM.clip();
+  ctxM.fillStyle = '#202732';
+  ctxM.fillRect(0, size - 44, size, 22);
+  ctxM.fillStyle = 'rgba(116, 178, 255, 0.28)';
+  for (let x = -40; x < size + 40; x += 32) {
+    ctxM.beginPath();
+    ctxM.moveTo(x, size - 22);
+    ctxM.lineTo(x + 14, size - 22);
+    ctxM.lineTo(x + 28, size - 44);
+    ctxM.lineTo(x + 14, size - 44);
+    ctxM.closePath();
+    ctxM.fill();
+  }
+  ctxM.restore();
+
+  return {
+    map: configureTexture(cMap, true, 1, 1, maxAniso),
+    bumpMap: configureTexture(cBump, false, 1, 1, maxAniso),
+  };
+}
+
+function createScaleTextures(maxAniso) {
+  const size = 128;
+  const cMap = makeCanvas(size, size);
+  const cBump = makeCanvas(size, size);
+  const ctxM = cMap.getContext('2d');
+  const ctxB = cBump.getContext('2d');
+
+  ctxM.fillStyle = '#d9fff4';
+  ctxM.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#707070';
+  ctxB.fillRect(0, 0, size, size);
+
+  const step = 16;
+  for (let y = 0; y <= size; y += step) {
+    const off = ((y / step) % 2) * (step / 2);
+    for (let x = -step; x <= size + step; x += step) {
+      const cx = x + off;
+      const g = ctxM.createRadialGradient(cx, y - 2, 1, cx, y, step * 0.62);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.7, '#d0f5ea');
+      g.addColorStop(1, '#9cd8c8');
+      ctxM.fillStyle = g;
+      ctxM.beginPath();
+      ctxM.arc(cx, y, step * 0.56, 0, Math.PI * 2);
+      ctxM.fill();
+
+      const gb = ctxB.createRadialGradient(cx, y, 1, cx, y, step * 0.58);
+      gb.addColorStop(0, '#f2f2f2');
+      gb.addColorStop(1, '#404040');
+      ctxB.fillStyle = gb;
+      ctxB.beginPath();
+      ctxB.arc(cx, y, step * 0.56, 0, Math.PI * 2);
+      ctxB.fill();
+    }
+  }
+
+  return {
+    map: configureTexture(cMap, true, 1.5, 1.5, maxAniso),
+    bumpMap: configureTexture(cBump, false, 1.5, 1.5, maxAniso),
+  };
+}
+
+function createGlowTexture() {
+  const size = 128;
+  const c = makeCanvas(size, size);
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.3, 'rgba(255,255,255,0.65)');
+  g.addColorStop(0.65, 'rgba(255,255,255,0.16)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createStudioEnvironment(renderer) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x0d1520);
+
+  const panelGeo = new THREE.PlaneGeometry(1, 1);
+  const makePanel = (color, intensity, pos, scale, rot) => {
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(color).multiplyScalar(intensity),
+      side: THREE.DoubleSide,
+    });
+    const m = new THREE.Mesh(panelGeo, mat);
+    m.position.set(...pos);
+    m.scale.set(...scale);
+    m.rotation.set(...rot);
+    envScene.add(m);
+    return mat;
+  };
+
+  const mats = [
+    makePanel(0xfff4df, 3.0, [10, 12, 8], [12, 8, 1], [0.8, 0.7, 0]),
+    makePanel(0x6bd4ff, 2.2, [-12, 7, -8], [14, 7, 1], [0.3, -0.8, 0]),
+    makePanel(0x52ffca, 1.3, [0, 16, 0], [16, 16, 1], [Math.PI / 2, 0, 0]),
+    makePanel(0xff8e5c, 1.1, [0, -6, 10], [18, 6, 1], [-Math.PI / 3, 0, 0]),
+  ];
+
+  const envRT = pmrem.fromScene(envScene, 0.04);
+  panelGeo.dispose();
+  mats.forEach((m) => m.dispose());
+  pmrem.dispose();
+  return envRT;
+}
+
+/* ============================================================================
+   UI References & Boot
+   ============================================================================ */
+const dom = {
+  root: document.getElementById('game-root'),
+  canvas: document.getElementById('game-canvas'),
+  vignette: document.getElementById('fx-vignette'),
+  popupLayer: document.getElementById('popup-layer'),
+  hud: document.getElementById('hud'),
+  score: document.getElementById('hud-score'),
+  best: document.getElementById('hud-best'),
+  length: document.getElementById('hud-length'),
+  bricks: document.getElementById('hud-bricks'),
+  wreckerHud: document.getElementById('wrecker-hud'),
+  wreckerFill: document.getElementById('wrecker-fill'),
+  wreckerTime: document.getElementById('hud-wrecker-time'),
+  combo: document.getElementById('hud-combo'),
+  btnMute: document.getElementById('btn-mute'),
+  iconSoundOn: document.getElementById('icon-sound-on'),
+  iconSoundOff: document.getElementById('icon-sound-off'),
+  muteLabel: document.getElementById('mute-label'),
+  btnPause: document.getElementById('btn-pause'),
+  controlsHint: document.getElementById('controls-hint'),
+  touchPad: document.getElementById('touch-pad'),
+  overlayTitle: document.getElementById('overlay-title'),
+  overlayPause: document.getElementById('overlay-pause'),
+  overlayGameOver: document.getElementById('overlay-gameover'),
+  titleBestRibbon: document.getElementById('title-best-ribbon'),
+  titleBestVal: document.getElementById('title-best-val'),
+  btnPlay: document.getElementById('btn-play'),
+  btnResume: document.getElementById('btn-resume'),
+  btnRestartPause: document.getElementById('btn-restart-pause'),
+  pauseScore: document.getElementById('pause-score'),
+  pauseLength: document.getElementById('pause-length'),
+  pauseBricks: document.getElementById('pause-bricks'),
+  goCauseBadge: document.getElementById('go-cause-badge'),
+  goNewBest: document.getElementById('go-new-best'),
+  goScore: document.getElementById('go-score'),
+  goBest: document.getElementById('go-best'),
+  goBricks: document.getElementById('go-bricks'),
+  goLength: document.getElementById('go-length'),
+  goExtraMeta: document.getElementById('go-extra-meta'),
+  btnPlayAgain: document.getElementById('btn-play-again'),
+  webglError: document.getElementById('webgl-error'),
+};
+
+const savedMuted = safeReadStorage(STORAGE_MUTE_KEY, '0') === '1';
+const sfx = new SoundEngine(savedMuted);
+let bestScore = Math.max(0, parseInt(safeReadStorage(STORAGE_BEST_KEY, '0'), 10) || 0);
+
+function syncMuteUI() {
+  dom.btnMute.classList.toggle('muted', sfx.muted);
+  dom.iconSoundOn.style.display = sfx.muted ? 'none' : 'block';
+  dom.iconSoundOff.style.display = sfx.muted ? 'block' : 'none';
+  dom.muteLabel.textContent = sfx.muted ? 'Muted' : 'SFX';
+}
+syncMuteUI();
+
+function createRenderer() {
+  const renderer = new THREE.WebGLRenderer({
+    canvas: dom.canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+    alpha: false,
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  return renderer;
+}
+
+let renderer;
+try {
+  renderer = createRenderer();
+} catch {
+  dom.webglError.classList.add('show');
+  throw new Error('WebGL initialization failed');
+}
+
+const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
+
+/* ============================================================================
+   Scene, Lighting, Arena Geometry
+   ============================================================================ */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0c131d);
+scene.fog = new THREE.FogExp2(0x0c131d, 0.0115);
+
+const envRT = createStudioEnvironment(renderer);
+scene.environment = envRT.texture;
+scene.environmentIntensity = 0.72;
+
+const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.5, 160);
+let camBaseDist = 31;
+const camLookCurrent = new THREE.Vector3(0, -0.3, -0.15);
+const camPosCurrent = new THREE.Vector3(0, 24, 19);
+
+// Balanced studio lighting
+const hemiLight = new THREE.HemisphereLight(0xb6d6ff, 0x2a2330, 0.85);
+scene.add(hemiLight);
+
+const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.15);
+keyLight.position.set(11, 24, 13);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 4;
+keyLight.shadow.camera.far = 62;
+keyLight.shadow.camera.left = -13.5;
+keyLight.shadow.camera.right = 13.5;
+keyLight.shadow.camera.top = 13.5;
+keyLight.shadow.camera.bottom = -13.5;
+keyLight.shadow.bias = -0.0005;
+keyLight.shadow.normalBias = 0.03;
+scene.add(keyLight);
+
+const rimLight = new THREE.DirectionalLight(0x52cfff, 0.9);
+rimLight.position.set(-14, 11, -14);
+scene.add(rimLight);
+
+const headPointLight = new THREE.PointLight(0x2ee6b8, 2.4, 7.5, 1.8);
+headPointLight.position.set(0, 1.2, 0);
+scene.add(headPointLight);
+
+const powerPointLight = new THREE.PointLight(0xffbe3b, 0, 8.5, 1.7);
+scene.add(powerPointLight);
+
+const applePointLight = new THREE.PointLight(0xff4757, 1.6, 5.2, 1.9);
+scene.add(applePointLight);
+
+// Procedural Textures
+const floorTex = createFloorTextures(maxAniso);
+const brickTex = createBrickTextures(maxAniso);
+const outerTex = createOuterWallTextures(maxAniso);
+const scaleTex = createScaleTextures(maxAniso);
+const glowTex = createGlowTexture();
+
+// Arena Diorama Base & Floor
+const arenaGroup = new THREE.Group();
+scene.add(arenaGroup);
+
+const floorGeo = new THREE.PlaneGeometry(GRID_SIZE, GRID_SIZE);
+const floorMat = new THREE.MeshStandardMaterial({
+  map: floorTex.map,
+  bumpMap: floorTex.bumpMap,
+  bumpScale: 0.03,
+  roughnessMap: floorTex.roughnessMap,
+  roughness: 0.78,
+  metalness: 0.16,
+});
+const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+floorMesh.rotation.x = -Math.PI / 2;
+floorMesh.receiveShadow = true;
+arenaGroup.add(floorMesh);
+
+// Stepped floating plinth underneath the arena
+const plinthGeo = new THREE.BoxGeometry(GRID_SIZE + 2.35, 0.85, GRID_SIZE + 2.35);
+const plinthMat = new THREE.MeshStandardMaterial({
+  color: 0x161e2a,
+  roughness: 0.65,
+  metalness: 0.42,
+});
+const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
+plinthMesh.position.y = -0.44;
+plinthMesh.receiveShadow = true;
+arenaGroup.add(plinthMesh);
+
+// Subtle under-glow skirt ring
+const skirtGeo = new THREE.BoxGeometry(GRID_SIZE + 2.6, 0.14, GRID_SIZE + 2.6);
+const skirtMat = new THREE.MeshStandardMaterial({
+  color: 0x102835,
+  emissive: 0x165e78,
+  emissiveIntensity: 0.75,
+  roughness: 0.5,
+  metalness: 0.5,
+});
+const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
+skirtMesh.position.y = -0.82;
+arenaGroup.add(skirtMesh);
+
+// Thin recessed perimeter trim strip separating floor from indestructible outer walls
+const trimMat = new THREE.MeshStandardMaterial({
+  color: 0x264860,
+  emissive: 0x2a9df4,
+  emissiveIntensity: 0.55,
+  roughness: 0.35,
+  metalness: 0.65,
+});
+const trimHGeo = new THREE.BoxGeometry(GRID_SIZE + 0.14, 0.035, 0.09);
+const trimVGeo = new THREE.BoxGeometry(0.09, 0.035, GRID_SIZE + 0.14);
+const trimOffset = HALF_BOARD + 0.03;
+[
+  [trimHGeo, 0, 0.015, -trimOffset],
+  [trimHGeo, 0, 0.015, trimOffset],
+  [trimVGeo, -trimOffset, 0.015, 0],
+  [trimVGeo, trimOffset, 0.015, 0],
+].forEach(([g, x, y, z]) => {
+  const m = new THREE.Mesh(g, trimMat);
+  m.position.set(x, y, z);
+  arenaGroup.add(m);
+});
+
+// Outer Boundary Walls (Indestructible dark armored rim)
+const outerMat = new THREE.MeshStandardMaterial({
+  map: outerTex.map,
+  bumpMap: outerTex.bumpMap,
+  bumpScale: 0.04,
+  roughness: 0.44,
+  metalness: 0.62,
+});
+const capMat = new THREE.MeshStandardMaterial({
+  color: 0x46566a,
+  roughness: 0.36,
+  metalness: 0.74,
+});
+const wallH = 0.92;
+const wallT = 0.92;
+const wallSpan = GRID_SIZE + wallT * 2;
+const hWallGeo = new THREE.BoxGeometry(wallSpan, wallH, wallT);
+const vWallGeo = new THREE.BoxGeometry(wallT, wallH, GRID_SIZE);
+const hCapGeo = new THREE.BoxGeometry(wallSpan + 0.08, 0.12, wallT + 0.1);
+const vCapGeo = new THREE.BoxGeometry(wallT + 0.1, 0.12, GRID_SIZE);
+
+const wallOffset = HALF_BOARD + wallT / 2 + 0.04;
+const northWall = new THREE.Mesh(hWallGeo, outerMat);
+northWall.position.set(0, wallH / 2, -wallOffset);
+northWall.castShadow = true;
+northWall.receiveShadow = true;
+arenaGroup.add(northWall);
+
+const southWall = new THREE.Mesh(hWallGeo, outerMat);
+southWall.position.set(0, wallH / 2, wallOffset);
+southWall.castShadow = true;
+southWall.receiveShadow = true;
+arenaGroup.add(southWall);
+
+const westWall = new THREE.Mesh(vWallGeo, outerMat);
+westWall.position.set(-wallOffset, wallH / 2, 0);
+westWall.castShadow = true;
+westWall.receiveShadow = true;
+arenaGroup.add(westWall);
+
+const eastWall = new THREE.Mesh(vWallGeo, outerMat);
+eastWall.position.set(wallOffset, wallH / 2, 0);
+eastWall.castShadow = true;
+eastWall.receiveShadow = true;
+arenaGroup.add(eastWall);
+
+[
+  [hCapGeo, 0, wallH + 0.05, -wallOffset],
+  [hCapGeo, 0, wallH + 0.05, wallOffset],
+  [vCapGeo, -wallOffset, wallH + 0.05, 0],
+  [vCapGeo, wallOffset, wallH + 0.05, 0],
+].forEach(([g, x, y, z]) => {
+  const cap = new THREE.Mesh(g, capMat);
+  cap.position.set(x, y, z);
+  cap.castShadow = true;
+  cap.receiveShadow = true;
+  arenaGroup.add(cap);
+});
+
+// Corner anchor pylons with small cool-blue beacon caps
+const pylonGeo = new THREE.BoxGeometry(1.18, 1.3, 1.18);
+const pylonLampGeo = new THREE.BoxGeometry(0.66, 0.12, 0.66);
+const pylonLampMat = new THREE.MeshStandardMaterial({
+  color: 0x76bfff,
+  emissive: 0x3b9eff,
+  emissiveIntensity: 1.45,
+  roughness: 0.25,
+  metalness: 0.2,
+});
+[
+  [-wallOffset, -wallOffset],
+  [wallOffset, -wallOffset],
+  [-wallOffset, wallOffset],
+  [wallOffset, wallOffset],
+].forEach(([px, pz]) => {
+  const p = new THREE.Mesh(pylonGeo, capMat);
+  p.position.set(px, 0.62, pz);
+  p.castShadow = true;
+  p.receiveShadow = true;
+  arenaGroup.add(p);
+
+  const l = new THREE.Mesh(pylonLampGeo, pylonLampMat);
+  l.position.set(px, 1.3, pz);
+  arenaGroup.add(l);
+});
+
+// Subtle drifting atmospheric dust motes around the diorama
+const moteCount = 64;
+const motePos = new Float32Array(moteCount * 3);
+const moteSpeed = new Float32Array(moteCount);
+const moteRng = mulberry32(7731);
+for (let i = 0; i < moteCount; i++) {
+  motePos[i * 3 + 0] = (moteRng() - 0.5) * 30;
+  motePos[i * 3 + 1] = 0.6 + moteRng() * 9.5;
+  motePos[i * 3 + 2] = (moteRng() - 0.5) * 30;
+  moteSpeed[i] = 0.2 + moteRng() * 0.45;
+}
+const moteGeo = new THREE.BufferGeometry();
+moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+const moteMat = new THREE.PointsMaterial({
+  color: 0x9edaff,
+  map: glowTex,
+  size: 0.34,
+  transparent: true,
+  opacity: 0.36,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+});
+const motes = new THREE.Points(moteGeo, moteMat);
+scene.add(motes);
+
+/* ============================================================================
+   Shared Entity Geometries & Materials
+   ============================================================================ */
+// Snake Materials (dynamically shifted between Bio-Teal and Molten-Gold Wrecker!)
+const snakeHeadMat = new THREE.MeshStandardMaterial({
+  color: 0x3ef0be,
+  map: scaleTex.map,
+  bumpMap: scaleTex.bumpMap,
+  bumpScale: 0.025,
+  emissive: 0x0b755b,
+  emissiveIntensity: 0.62,
+  roughness: 0.26,
+  metalness: 0.22,
+});
+const snakeBodyMatA = new THREE.MeshStandardMaterial({
+  color: 0x26d4a5,
+  map: scaleTex.map,
+  bumpMap: scaleTex.bumpMap,
+  bumpScale: 0.022,
+  emissive: 0x075443,
+  emissiveIntensity: 0.42,
+  roughness: 0.32,
+  metalness: 0.18,
+});
+const snakeBodyMatB = new THREE.MeshStandardMaterial({
+  color: 0x18ad8c,
+  map: scaleTex.map,
+  bumpMap: scaleTex.bumpMap,
+  bumpScale: 0.022,
+  emissive: 0x053d33,
+  emissiveIntensity: 0.35,
+  roughness: 0.36,
+  metalness: 0.2,
+});
+const snakeCrestMat = new THREE.MeshStandardMaterial({
+  color: 0x99ffe3,
+  emissive: 0x26e8b8,
+  emissiveIntensity: 0.85,
+  roughness: 0.22,
+  metalness: 0.35,
+});
+const visorMat = new THREE.MeshStandardMaterial({
+  color: 0x08151f,
+  roughness: 0.12,
+  metalness: 0.9,
+});
+const eyeGlowMat = new THREE.MeshStandardMaterial({
+  color: 0xffffff,
+  emissive: 0xc2fff0,
+  emissiveIntensity: 2.2,
+  roughness: 0.1,
+});
+
+// Wrecker aura elements
+const wreckerRingMat = new THREE.MeshBasicMaterial({
+  color: 0xffd24d,
+  transparent: true,
+  opacity: 0.0,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+});
+
+// Destructible Brick Materials (warm terracotta)
+const brickMat = new THREE.MeshStandardMaterial({
+  map: brickTex.map,
+  bumpMap: brickTex.bumpMap,
+  bumpScale: 0.055,
+  emissive: 0x000000,
+  emissiveIntensity: 0.0,
+  roughness: 0.82,
+  metalness: 0.06,
+});
+const brickPlinthMat = new THREE.MeshStandardMaterial({
+  color: 0x5c362c,
+  roughness: 0.88,
+  metalness: 0.08,
+});
+const debrisMat = new THREE.MeshStandardMaterial({
+  map: brickTex.map,
+  roughness: 0.78,
+  metalness: 0.06,
+  emissive: 0x7c2c10,
+  emissiveIntensity: 0.18,
+});
+const telegraphMat = new THREE.MeshBasicMaterial({
+  color: 0xffaa3b,
+  transparent: true,
+  opacity: 0.5,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+});
+
+// Shared Geometries
+const segGeo = new THREE.SphereGeometry(0.415, 18, 14);
+const segCrestGeo = new THREE.BoxGeometry(0.24, 0.12, 0.42);
+const brickCoreGeo = new THREE.BoxGeometry(0.92, 0.76, 0.92);
+const brickBaseGeo = new THREE.BoxGeometry(0.96, 0.11, 0.96);
+const brickCapGeo = new THREE.BoxGeometry(0.84, 0.08, 0.84);
+const telegraphRingGeo = new THREE.RingGeometry(0.32, 0.46, 4);
+const debrisChunkGeo = new THREE.BoxGeometry(0.22, 0.15, 0.18);
+const sparkGeo = new THREE.OctahedronGeometry(0.11, 0);
+const dustGeo = new THREE.IcosahedronGeometry(0.18, 1);
+
+/* ============================================================================
+   Snake Rig (Head + Pooled Body Segments)
+   ============================================================================ */
+const snakeGroup = new THREE.Group();
+scene.add(snakeGroup);
+
+const headGroup = new THREE.Group();
+snakeGroup.add(headGroup);
+
+// Main sculpted head chassis (capsule laid horizontally facing +Z)
+const headBody = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.58, 0.86), snakeHeadMat);
+headBody.position.set(0, 0.36, 0);
+headBody.castShadow = true;
+headBody.receiveShadow = true;
+headGroup.add(headBody);
+
+// Rounded snout bumper pointing toward +Z
+const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.56, 16), snakeHeadMat);
+snout.scale.set(1.08, 1, 0.65);
+snout.position.set(0, 0.35, 0.32);
+snout.castShadow = true;
+headGroup.add(snout);
+
+// Sleek dorsal crest & brow armor
+const headCrest = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.15, 0.58), snakeCrestMat);
+headCrest.position.set(0, 0.67, -0.05);
+headCrest.castShadow = true;
+headGroup.add(headCrest);
+
+// Dark angled visor band + glowing optic eyes (facing +Z!)
+const visor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.18, 0.28), visorMat);
+visor.position.set(0, 0.46, 0.36);
+headGroup.add(visor);
+
+const eyeGeo = new THREE.BoxGeometry(0.17, 0.11, 0.08);
+const leftEye = new THREE.Mesh(eyeGeo, eyeGlowMat);
+leftEye.position.set(-0.2, 0.46, 0.49);
+headGroup.add(leftEye);
+const rightEye = new THREE.Mesh(eyeGeo, eyeGlowMat);
+rightEye.position.set(0.2, 0.46, 0.49);
+headGroup.add(rightEye);
+
+// Wrecker aura rings orbiting head
+const headAuraRing = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.055, 10, 32), wreckerRingMat);
+headAuraRing.rotation.x = Math.PI / 2;
+headAuraRing.position.set(0, 0.38, 0.05);
+headGroup.add(headAuraRing);
+
+const headShieldHalo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 28), wreckerRingMat);
+headShieldHalo.rotation.x = -Math.PI / 2;
+headShieldHalo.position.set(0, 0.05, 0.05);
+headGroup.add(headShieldHalo);
+
+// Subtle golden front ram-plate visible during Wrecker mode
+const ramPlateMat = new THREE.MeshStandardMaterial({
+  color: 0xffd24d,
+  emissive: 0xffa614,
+  emissiveIntensity: 1.5,
+  roughness: 0.2,
+  metalness: 0.85,
+  transparent: true,
+  opacity: 0.0,
+});
+const ramPlate = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.34, 0.14), ramPlateMat);
+ramPlate.position.set(0, 0.34, 0.56);
+headGroup.add(ramPlate);
+
+const bodyMeshes = [];
+function ensureBodyMesh(index) {
+  while (bodyMeshes.length <= index) {
+    const g = new THREE.Group();
+    const isEven = bodyMeshes.length % 2 === 0;
+    const sphere = new THREE.Mesh(segGeo, isEven ? snakeBodyMatA : snakeBodyMatB);
+    sphere.scale.set(1.0, 0.82, 1.08);
+    sphere.position.y = 0.33;
+    sphere.castShadow = true;
+    sphere.receiveShadow = true;
+    g.add(sphere);
+
+    const crest = new THREE.Mesh(segCrestGeo, snakeCrestMat);
+    crest.position.set(0, 0.61, 0);
+    g.add(crest);
+
+    g.visible = false;
+    snakeGroup.add(g);
+    bodyMeshes.push({ group: g, sphere, crest });
+  }
+  return bodyMeshes[index];
+}
+
+/* ============================================================================
+   3D Sculpted Core-Fruit (Apple)
+   ============================================================================ */
+const appleGroup = new THREE.Group();
+scene.add(appleGroup);
+
+const appleProfile = [
+  new THREE.Vector2(0.0, -0.26),
+  new THREE.Vector2(0.11, -0.28),
+  new THREE.Vector2(0.26, -0.22),
+  new THREE.Vector2(0.36, -0.06),
+  new THREE.Vector2(0.37, 0.1),
+  new THREE.Vector2(0.29, 0.24),
+  new THREE.Vector2(0.14, 0.28),
+  new THREE.Vector2(0.03, 0.21),
+  new THREE.Vector2(0.0, 0.2),
+];
+const appleGeo = new THREE.LatheGeometry(appleProfile, 24);
+const appleMat = new THREE.MeshStandardMaterial({
+  color: 0xff2f4a,
+  emissive: 0x9c0e28,
+  emissiveIntensity: 0.55,
+  roughness: 0.18,
+  metalness: 0.14,
+});
+const appleSpin = new THREE.Group();
+appleSpin.position.y = 0.42;
+appleGroup.add(appleSpin);
+
+const appleMesh = new THREE.Mesh(appleGeo, appleMat);
+appleMesh.castShadow = true;
+appleSpin.add(appleMesh);
+
+const stemMat = new THREE.MeshStandardMaterial({ color: 0x6b4426, roughness: 0.85, metalness: 0.05 });
+const stemMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.044, 0.22, 8), stemMat);
+stemMesh.position.set(0.03, 0.31, 0);
+stemMesh.rotation.z = -0.24;
+appleSpin.add(stemMesh);
+
+const leafMat = new THREE.MeshStandardMaterial({
+  color: 0x5be86b,
+  emissive: 0x1e8f2c,
+  emissiveIntensity: 0.5,
+  roughness: 0.38,
+  side: THREE.DoubleSide,
+});
+const leafMesh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), leafMat);
+leafMesh.scale.set(1.5, 0.32, 0.72);
+leafMesh.position.set(0.14, 0.36, 0.02);
+leafMesh.rotation.set(0.15, -0.35, 0.48);
+appleSpin.add(leafMesh);
+
+const appleFloorRingMat = new THREE.MeshBasicMaterial({
+  color: 0xff5a6f,
+  transparent: true,
+  opacity: 0.62,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+});
+const appleFloorRing = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.44, 28), appleFloorRingMat);
+appleFloorRing.rotation.x = -Math.PI / 2;
+appleFloorRing.position.y = 0.025;
+appleGroup.add(appleFloorRing);
+
+const appleHaloSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: glowTex,
+  color: 0xff5068,
+  transparent: true,
+  opacity: 0.42,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+}));
+appleHaloSprite.scale.set(1.6, 1.6, 1);
+appleHaloSprite.position.y = 0.42;
+appleGroup.add(appleHaloSprite);
+
+/* ============================================================================
+   3D Smash / Wrecker Power-Up Crystal
+   ============================================================================ */
+const powerGroup = new THREE.Group();
+powerGroup.visible = false;
+scene.add(powerGroup);
+
+const powerSpin = new THREE.Group();
+powerSpin.position.y = 0.62;
+powerGroup.add(powerSpin);
+
+const powerCoreMat = new THREE.MeshStandardMaterial({
+  color: 0xffe066,
+  emissive: 0xff9d00,
+  emissiveIntensity: 1.55,
+  roughness: 0.14,
+  metalness: 0.82,
+});
+const powerCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), powerCoreMat);
+powerCore.scale.set(1.0, 1.28, 1.0);
+powerCore.castShadow = true;
+powerSpin.add(powerCore);
+
+const powerRingMat = new THREE.MeshStandardMaterial({
+  color: 0xffcf40,
+  emissive: 0xffa614,
+  emissiveIntensity: 1.2,
+  roughness: 0.2,
+  metalness: 0.9,
+});
+const powerOrbit1 = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.042, 10, 28), powerRingMat);
+powerOrbit1.rotation.x = Math.PI / 2.6;
+powerSpin.add(powerOrbit1);
+
+const powerOrbit2 = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.03, 8, 28), powerRingMat);
+powerOrbit2.rotation.y = Math.PI / 2;
+powerOrbit2.rotation.x = -Math.PI / 4;
+powerSpin.add(powerOrbit2);
+
+// Vertical translucent golden beacon beam
+const beaconGeo = new THREE.CylinderGeometry(0.18, 0.38, 3.2, 16, 1, true);
+const beaconMat = new THREE.MeshBasicMaterial({
+  color: 0xffc63b,
+  transparent: true,
+  opacity: 0.17,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+});
+const powerBeacon = new THREE.Mesh(beaconGeo, beaconMat);
+powerBeacon.position.y = 1.62;
+powerGroup.add(powerBeacon);
+
+const powerFloorRingMat = new THREE.MeshBasicMaterial({
+  color: 0xffd24d,
+  transparent: true,
+  opacity: 0.82,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+});
+const powerFloorRing = new THREE.Mesh(new THREE.RingGeometry(0.33, 0.48, 28), powerFloorRingMat);
+powerFloorRing.rotation.x = -Math.PI / 2;
+powerFloorRing.position.y = 0.03;
+powerGroup.add(powerFloorRing);
+
+const powerGlowSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: glowTex,
+  color: 0xffcb42,
+  transparent: true,
+  opacity: 0.65,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+}));
+powerGlowSprite.scale.set(2.1, 2.1, 1);
+powerGlowSprite.position.y = 0.62;
+powerGroup.add(powerGlowSprite);
+
+/* ============================================================================
+   Brick Walls, Telegraphs & Particle System
+   ============================================================================ */
+const bricksGroup = new THREE.Group();
+scene.add(bricksGroup);
+const telegraphGroup = new THREE.Group();
+scene.add(telegraphGroup);
+const fxGroup = new THREE.Group();
+scene.add(fxGroup);
+
+const bricks = new Map(); // cellKey -> { x, z, mesh, age }
+const particles = [];     // pooled-style transient 3D particles
+const popups = [];        // floating projected DOM score popups
+
+function makeBrickMesh(x, z) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(brickBaseGeo, brickPlinthMat);
+  base.position.y = 0.055;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  g.add(base);
+
+  const core = new THREE.Mesh(brickCoreGeo, brickMat);
+  core.position.y = 0.48;
+  core.castShadow = true;
+  core.receiveShadow = true;
+  g.add(core);
+
+  const cap = new THREE.Mesh(brickCapGeo, brickPlinthMat);
+  cap.position.y = 0.87;
+  cap.castShadow = true;
+  g.add(cap);
+
+  const wp = gridToWorld(x, z);
+  g.position.set(wp.x, 0, wp.z);
+  g.scale.set(1, 0.05, 1);
+  return g;
+}
+
+function addBrick(x, z, instant = false) {
+  const k = cellKey(x, z);
+  if (bricks.has(k)) return;
+  const mesh = makeBrickMesh(x, z);
+  if (instant) mesh.scale.set(1, 1, 1);
+  bricksGroup.add(mesh);
+  bricks.set(k, { x, z, mesh, age: instant ? 1 : 0 });
+}
+
+function removeBrick(x, z) {
+  const k = cellKey(x, z);
+  const b = bricks.get(k);
+  if (!b) return false;
+  bricksGroup.remove(b.mesh);
+  bricks.delete(k);
+  return true;
+}
+
+function clearAllBricks() {
+  for (const b of bricks.values()) {
+    bricksGroup.remove(b.mesh);
+  }
+  bricks.clear();
+}
+
+function spawnParticle(geo, mat, pos, vel, rotVel, life, gravity, scale0 = 1, bounce = 0.35, colorTint = null) {
+  if (particles.length > 260) {
+    const oldest = particles.shift();
+    fxGroup.remove(oldest.mesh);
+    if (oldest.ownsMat) oldest.mesh.material.dispose();
+  }
+  let m = mat;
+  let ownsMat = false;
+  if (colorTint !== null) {
+    m = mat.clone();
+    m.color.setHex(colorTint);
+    ownsMat = true;
+  }
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.position.copy(pos);
+  mesh.scale.setScalar(scale0);
+  if (geo === debrisChunkGeo) {
+    mesh.castShadow = true;
+  }
+  fxGroup.add(mesh);
+  particles.push({
+    mesh,
+    ownsMat,
+    vx: vel.x, vy: vel.y, vz: vel.z,
+    rx: rotVel.x, ry: rotVel.y, rz: rotVel.z,
+    life,
+    maxLife: life,
+    gravity,
+    scale0,
+    bounce,
+  });
+}
+
+const sparkBaseMat = new THREE.MeshBasicMaterial({ color: 0xffd25a });
+const dustBaseMat = new THREE.MeshStandardMaterial({
+  color: 0xd9a88e,
+  roughness: 0.95,
+  transparent: true,
+  opacity: 0.85,
+});
+
+function spawnBrickSmashFX(x, z, combo) {
+  const wp = gridToWorld(x, z);
+  const origin = new THREE.Vector3(wp.x, 0.45, wp.z);
+
+  // 16 tumbling terracotta brick chunks
+  for (let i = 0; i < 16; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 2.4 + Math.random() * 5.2;
+    const pos = origin.clone().add(new THREE.Vector3(
+      (Math.random() - 0.5) * 0.55,
+      (Math.random() - 0.3) * 0.55,
+      (Math.random() - 0.5) * 0.55
+    ));
+    spawnParticle(
+      debrisChunkGeo,
+      debrisMat,
+      pos,
+      { x: Math.cos(ang) * spd, y: 3.4 + Math.random() * 5.2, z: Math.sin(ang) * spd },
+      { x: (Math.random() - 0.5) * 14, y: (Math.random() - 0.5) * 14, z: (Math.random() - 0.5) * 14 },
+      0.95 + Math.random() * 0.5,
+      16.5,
+      0.75 + Math.random() * 0.55,
+      0.42
+    );
+  }
+
+  // Hot golden impact sparks scaled slightly by combo
+  const sparkCount = 10 + Math.min(combo, 4) * 3;
+  for (let i = 0; i < sparkCount; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 3.2 + Math.random() * 6.5;
+    spawnParticle(
+      sparkGeo,
+      sparkBaseMat,
+      origin,
+      { x: Math.cos(ang) * spd, y: 2.2 + Math.random() * 5.8, z: Math.sin(ang) * spd },
+      { x: 8, y: 9, z: 7 },
+      0.34 + Math.random() * 0.24,
+      11.0,
+      0.7 + Math.random() * 0.55,
+      0.15,
+      Math.random() > 0.45 ? 0xffe27a : 0xff7b29
+    );
+  }
+
+  // Dust puffs
+  for (let i = 0; i < 6; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 0.8 + Math.random() * 2.0;
+    spawnParticle(
+      dustGeo,
+      dustBaseMat,
+      origin,
+      { x: Math.cos(ang) * spd, y: 0.7 + Math.random() * 1.8, z: Math.sin(ang) * spd },
+      { x: 1, y: 2, z: 1 },
+      0.5 + Math.random() * 0.25,
+      2.0,
+      0.85 + Math.random() * 0.5,
+      0.0,
+      0xdca88a
+    );
+  }
+}
+
+function spawnBurstFX(x, z, colorA, colorB, count = 14) {
+  const wp = gridToWorld(x, z);
+  const origin = new THREE.Vector3(wp.x, 0.46, wp.z);
+  for (let i = 0; i < count; i++) {
+    const ang = (Math.PI * 2 * i) / count + Math.random() * 0.35;
+    const spd = 1.6 + Math.random() * 3.8;
+    spawnParticle(
+      sparkGeo,
+      sparkBaseMat,
+      origin,
+      { x: Math.cos(ang) * spd, y: 2.0 + Math.random() * 3.8, z: Math.sin(ang) * spd },
+      { x: 6, y: 8, z: 5 },
+      0.38 + Math.random() * 0.26,
+      9.5,
+      0.65 + Math.random() * 0.45,
+      0.25,
+      i % 2 === 0 ? colorA : colorB
+    );
+  }
+}
+
+function spawnFloatingPopup(gridX, gridZ, text, color = '#ffffff', scale = 1) {
+  const wp = gridToWorld(gridX, gridZ);
+  const el = document.createElement('div');
+  el.className = 'float-pop';
+  el.textContent = text;
+  el.style.color = color;
+  el.style.fontSize = `${Math.round(15 * scale)}px`;
+  dom.popupLayer.appendChild(el);
+  popups.push({
+    el,
+    world: new THREE.Vector3(wp.x, 1.05, wp.z),
+    age: 0,
+    duration: 0.88,
+  });
+}
+
+function clearFXAndPopups() {
+  for (const p of particles) {
+    fxGroup.remove(p.mesh);
+    if (p.ownsMat) p.mesh.material.dispose();
+  }
+  particles.length = 0;
+
+  for (const p of popups) {
+    p.el.remove();
+  }
+  popups.length = 0;
+}
+
+function clearTelegraphs() {
+  while (telegraphGroup.children.length > 0) {
+    telegraphGroup.remove(telegraphGroup.children[0]);
+  }
+  pendingWave = null;
+}
+
+/* ============================================================================
+   Game State
+   ============================================================================ */
+let mode = 'title'; // 'title' | 'playing' | 'paused' | 'gameover'
+let clockTime = 0;
+let runTime = 0;
+let stepAccum = 0;
+let stepInterval = BASE_STEP_INTERVAL;
+let hitstopTimer = 0;
+let shakeIntensity = 0;
+let layoutIndex = 0;
+
+let score = 0;
+let bricksSmashed = 0;
+let applesEaten = 0;
+let pendingGrowth = 0;
+let growthRipplePhase = -1;
+
+let currentDir = DIRS.right;
+let moveQueue = [];
+let snake = [];       // current discrete cells [head, ..., tail]
+let prevSnake = [];   // previous step discrete cells for smooth interpolation
+
+let applePos = null;
+let powerUp = null;   // { x, z, life, maxLife }
+let powerUpCooldown = POWERUP_FIRST_DELAY;
+let firstPowerUpSpawned = false;
+
+let wreckerTimer = 0;
+let warnTickAccum = 0;
+let comboCount = 0;
+let comboTimer = 0;
+
+let pendingWave = null; // { timer, tiles: [{x,z,mesh}] }
+let deathFlashTimer = 0;
+let lastCause = '';
+let isNewBest = false;
+
+function buildInitialSnake() {
+  snake = [
+    { x: 6, z: 9 },
+    { x: 5, z: 9 },
+    { x: 4, z: 9 },
+    { x: 3, z: 9 },
+  ];
+  prevSnake = snake.map((s) => ({ x: s.x, z: s.z }));
+  currentDir = DIRS.right;
+  moveQueue = [];
+}
+
+function collectOccupiedSet(includePower = true, includeApple = true) {
+  const s = new Set();
+  for (const seg of snake) s.add(cellKey(seg.x, seg.z));
+  for (const k of bricks.keys()) s.add(k);
+  if (includeApple && applePos) s.add(cellKey(applePos.x, applePos.z));
+  if (includePower && powerUp) s.add(cellKey(powerUp.x, powerUp.z));
+  if (pendingWave) {
+    for (const t of pendingWave.tiles) s.add(cellKey(t.x, t.z));
+  }
+  return s;
+}
+
+function findEmptyReachableTile(avoidNearHead = false) {
+  const solid = new Set(bricks.keys());
+  const head = snake[0];
+  const reachable = getReachableSet(solid, head.x, head.z);
+  const occupied = collectOccupiedSet(true, true);
+  const candidates = [];
+  for (const k of reachable) {
+    if (occupied.has(k)) continue;
+    const [xs, zs] = k.split(',');
+    const x = Number(xs);
+    const z = Number(zs);
+    if (avoidNearHead && Math.abs(x - head.x) + Math.abs(z - head.z) < 3) continue;
+    candidates.push({ x, z });
+  }
+  if (candidates.length === 0 && avoidNearHead) {
+    return findEmptyReachableTile(false);
+  }
+  if (candidates.length === 0) {
+    // Absolute fallback: any empty grid cell
+    for (let z = 0; z < GRID_SIZE; z++) {
+      for (let x = 0; x < GRID_SIZE; x++) {
+        if (!occupied.has(cellKey(x, z))) candidates.push({ x, z });
+      }
+    }
+  }
+  if (candidates.length === 0) return null;
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+function spawnApple() {
+  const tile = findEmptyReachableTile(false);
+  if (!tile) {
+    applePos = null;
+    appleGroup.visible = false;
+    applePointLight.intensity = 0;
+    return;
+  }
+  applePos = tile;
+  const wp = gridToWorld(tile.x, tile.z);
+  appleGroup.position.set(wp.x, 0, wp.z);
+  appleGroup.visible = true;
+  applePointLight.position.set(wp.x, 0.9, wp.z);
+  applePointLight.intensity = 1.65;
+}
+
+function spawnPowerUp() {
+  if (powerUp) return;
+  const tile = findEmptyReachableTile(true);
+  if (!tile) return;
+  firstPowerUpSpawned = true;
+  powerUp = { x: tile.x, z: tile.z, life: POWERUP_FIELD_LIFETIME, maxLife: POWERUP_FIELD_LIFETIME };
+  const wp = gridToWorld(tile.x, tile.z);
+  powerGroup.position.set(wp.x, 0, wp.z);
+  powerGroup.visible = true;
+  powerPointLight.position.set(wp.x, 1.0, wp.z);
+  powerPointLight.intensity = 2.6;
+  spawnBurstFX(tile.x, tile.z, 0xffe27a, 0xffa614, 10);
+}
+
+function removePowerUp() {
+  powerUp = null;
+  powerGroup.visible = false;
+  powerPointLight.intensity = 0;
+}
+
+function loadBrickFormation(idx, instant = true) {
+  clearAllBricks();
+  const layout = BRICK_LAYOUTS[idx % BRICK_LAYOUTS.length];
+  const candidateBlocked = new Set();
+  for (const [bx, bz] of layout) {
+    if (!isInsideGrid(bx, bz)) continue;
+    // Keep spawn runway safe
+    if (bz === 9 && bx >= 1 && bx <= 12) continue;
+    candidateBlocked.add(cellKey(bx, bz));
+  }
+  // Verify connectivity from snake head
+  const reachable = computeReachableCount(candidateBlocked, snake[0].x, snake[0].z);
+  const totalOpen = GRID_SIZE * GRID_SIZE - candidateBlocked.size;
+  if (reachable === totalOpen) {
+    for (const k of candidateBlocked) {
+      const [xs, zs] = k.split(',');
+      addBrick(Number(xs), Number(zs), instant);
+    }
+  } else {
+    // Fallback safe sparse corner pillars
+    [[2,2],[15,2],[2,15],[15,15],[7,5],[10,5],[7,12],[10,12]].forEach(([x, z]) => addBrick(x, z, instant));
+  }
+}
+
+function scheduleBrickWave() {
+  if (pendingWave) return;
+  const occupied = collectOccupiedSet(true, true);
+  const head = snake[0];
+  const nextLayout = BRICK_LAYOUTS[(layoutIndex + 1) % BRICK_LAYOUTS.length];
+  layoutIndex = (layoutIndex + 1) % BRICK_LAYOUTS.length;
+
+  const chosen = [];
+  const simulatedBlocked = new Set(bricks.keys());
+
+  const tryCandidate = (x, z) => {
+    if (!isInsideGrid(x, z)) return false;
+    const k = cellKey(x, z);
+    if (occupied.has(k) || simulatedBlocked.has(k)) return false;
+    // Never telegraph right on top of or straight ahead of snake head
+    const dist = Math.abs(x - head.x) + Math.abs(z - head.z);
+    if (dist <= 2) return false;
+    const dx = x - head.x;
+    const dz = z - head.z;
+    if (dx * currentDir.x + dz * currentDir.z > 0 && Math.abs(dx * currentDir.z - dz * currentDir.x) <= 1 && dist <= 5) {
+      return false;
+    }
+    simulatedBlocked.add(k);
+    const open = GRID_SIZE * GRID_SIZE - simulatedBlocked.size;
+    if (computeReachableCount(simulatedBlocked, head.x, head.z) !== open) {
+      simulatedBlocked.delete(k);
+      return false;
+    }
+    chosen.push({ x, z });
+    return true;
+  };
+
+  for (const [bx, bz] of nextLayout) {
+    tryCandidate(bx, bz);
+  }
+
+  // Top up with a few random fair bricks if layout collided with snake/apple
+  let tries = 0;
+  while (chosen.length < 10 && tries < 90) {
+    tries++;
+    const rx = 1 + Math.floor(Math.random() * (GRID_SIZE - 2));
+    const rz = 1 + Math.floor(Math.random() * (GRID_SIZE - 2));
+    tryCandidate(rx, rz);
+  }
+
+  if (chosen.length === 0) return;
+
+  const tiles = chosen.map(({ x, z }) => {
+    const wp = gridToWorld(x, z);
+    const ring = new THREE.Mesh(telegraphRingGeo, telegraphMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.rotation.z = Math.PI / 4;
+    ring.position.set(wp.x, 0.04, wp.z);
+    telegraphGroup.add(ring);
+    return { x, z, mesh: ring };
+  });
+
+  pendingWave = { timer: WAVE_TELEGRAPH_TIME, tiles };
+}
+
+function finalizeBrickWave() {
+  if (!pendingWave) return;
+  const snakeSet = new Set(snake.map((s) => cellKey(s.x, s.z)));
+  const blocked = new Set(bricks.keys());
+  let placed = 0;
+
+  for (const t of pendingWave.tiles) {
+    telegraphGroup.remove(t.mesh);
+    const k = cellKey(t.x, t.z);
+    if (snakeSet.has(k)) continue;
+    if (applePos && applePos.x === t.x && applePos.z === t.z) continue;
+    if (powerUp && powerUp.x === t.x && powerUp.z === t.z) continue;
+    blocked.add(k);
+    const open = GRID_SIZE * GRID_SIZE - blocked.size;
+    if (computeReachableCount(blocked, snake[0].x, snake[0].z) !== open) {
+      blocked.delete(k);
+      continue;
+    }
+    addBrick(t.x, t.z, false);
+    placed++;
+  }
+  pendingWave = null;
+  if (placed > 0) {
+    sfx.playWaveSpawn();
+  }
+}
+
+/* ============================================================================
+   UI Sync Helpers
+   ============================================================================ */
+function updateHUD() {
+  dom.score.textContent = String(score);
+  dom.best.textContent = String(bestScore);
+  dom.length.textContent = String(snake.length + pendingGrowth);
+  dom.bricks.textContent = String(bricksSmashed);
+
+  if (bestScore > 0) {
+    dom.titleBestVal.textContent = String(bestScore);
+    dom.titleBestRibbon.classList.add('show');
+  } else {
+    dom.titleBestRibbon.classList.remove('show');
+  }
+
+  const active = wreckerTimer > 0 && (mode === 'playing' || mode === 'paused');
+  dom.wreckerHud.classList.toggle('active', active);
+  const warning = active && wreckerTimer <= WRECKER_WARN_TIME;
+  dom.wreckerHud.classList.toggle('warning', warning);
+
+  if (active) {
+    const pct = clamp(wreckerTimer / WRECKER_DURATION, 0, 1);
+    dom.wreckerFill.style.transform = `scaleX(${pct.toFixed(4)})`;
+    dom.wreckerTime.textContent = `${wreckerTimer.toFixed(1)}s`;
+    if (comboCount >= 2 && comboTimer > 0) {
+      dom.combo.textContent = `×${comboCount}`;
+      dom.combo.classList.add('show');
+    } else {
+      dom.combo.classList.remove('show');
+    }
+  } else {
+    dom.combo.classList.remove('show');
+  }
+
+  dom.vignette.classList.toggle('wrecker-active', mode === 'playing' && wreckerTimer > 0);
+  dom.vignette.classList.toggle('wrecker-warn', mode === 'playing' && wreckerTimer > 0 && wreckerTimer <= WRECKER_WARN_TIME);
+  dom.vignette.classList.toggle('death-flash', deathFlashTimer > 0);
+}
+
+function updateOverlays() {
+  dom.overlayTitle.classList.toggle('visible', mode === 'title');
+  dom.overlayPause.classList.toggle('visible', mode === 'paused');
+  dom.overlayGameOver.classList.toggle('visible', mode === 'gameover');
+
+  const showGameplayChrome = mode === 'playing' || mode === 'paused';
+  dom.hud.classList.toggle('hud-hidden', mode === 'title');
+  dom.controlsHint.classList.toggle('hint-hidden', mode !== 'playing');
+  dom.btnPause.style.display = showGameplayChrome ? 'inline-flex' : 'none';
+  dom.touchPad.classList.toggle('show-pad', mode === 'playing');
+}
+
+/* ============================================================================
+   Core State Transitions & Zero-Leak Reset
+   ============================================================================ */
+function resetWorldState() {
+  clearFXAndPopups();
+  clearTelegraphs();
+  removePowerUp();
+
+  score = 0;
+  bricksSmashed = 0;
+  applesEaten = 0;
+  pendingGrowth = 0;
+  growthRipplePhase = -1;
+  runTime = 0;
+  stepAccum = 0;
+  stepInterval = BASE_STEP_INTERVAL;
+  hitstopTimer = 0;
+  shakeIntensity = 0;
+  deathFlashTimer = 0;
+  wreckerTimer = 0;
+  warnTickAccum = 0;
+  comboCount = 0;
+  comboTimer = 0;
+  powerUpCooldown = POWERUP_FIRST_DELAY;
+  firstPowerUpSpawned = false;
+  lastCause = '';
+  isNewBest = false;
+
+  buildInitialSnake();
+  loadBrickFormation(layoutIndex, false);
+  spawnApple();
+  syncSnakeVisuals(1.0);
+  updateSnakeMaterials(0);
+  updateHUD();
+}
+
+function startNewRun() {
+  sfx.unlock();
+  sfx.playUiClick();
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  layoutIndex = (layoutIndex + 1) % BRICK_LAYOUTS.length;
+  mode = 'playing';
+  resetWorldState();
+  updateOverlays();
+  resizeViewport();
+}
+
+function togglePause() {
+  if (mode === 'playing') {
+    mode = 'paused';
+    dom.pauseScore.textContent = String(score);
+    dom.pauseLength.textContent = String(snake.length + pendingGrowth);
+    dom.pauseBricks.textContent = String(bricksSmashed);
+    sfx.playUiClick();
+    updateOverlays();
+    updateHUD();
+  } else if (mode === 'paused') {
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    mode = 'playing';
+    sfx.unlock();
+    sfx.playUiClick();
+    updateOverlays();
+    updateHUD();
+  }
+}
+
+function triggerGameOver(cause) {
+  mode = 'gameover';
+  lastCause = cause;
+  deathFlashTimer = 0.42;
+  shakeIntensity = 0.65;
+  wreckerTimer = 0;
+  clearTelegraphs();
+  sfx.playGameOver();
+
+  isNewBest = score > bestScore;
+  if (isNewBest) {
+    bestScore = score;
+    safeWriteStorage(STORAGE_BEST_KEY, bestScore);
+  }
+
+  dom.goCauseBadge.className = 'cause-badge';
+  if (cause === 'Brick Wall') {
+    dom.goCauseBadge.classList.add('brick');
+    dom.goCauseBadge.textContent = 'HIT BRICK WALL';
+  } else if (cause === 'Boundary') {
+    dom.goCauseBadge.classList.add('boundary');
+    dom.goCauseBadge.textContent = 'HIT BOUNDARY WALL';
+  } else {
+    dom.goCauseBadge.textContent = 'SELF COLLISION';
+  }
+
+  dom.goNewBest.classList.toggle('show', isNewBest);
+  dom.goScore.textContent = String(score);
+  dom.goBest.textContent = String(bestScore);
+  dom.goBricks.textContent = String(bricksSmashed);
+  dom.goLength.textContent = String(snake.length + pendingGrowth);
+  dom.goExtraMeta.textContent = `Core-fruit eaten: ${applesEaten} · Press Enter or Space`;
+
+  updateHUD();
+  updateOverlays();
+}
+
+function queueDirection(dirName) {
+  const next = DIRS[dirName];
+  if (!next || mode !== 'playing') return;
+  const lastPlanned = moveQueue.length > 0 ? moveQueue[moveQueue.length - 1] : currentDir;
+  if (sameDir(next, lastPlanned) || isOppositeDir(next, lastPlanned)) return;
+  if (moveQueue.length >= 3) {
+    // Replace oldest queued intent beyond immediate turn only when full? Better: cap at 3
+    return;
+  }
+  moveQueue.push(next);
+}
+
+/* ============================================================================
+   Discrete Simulation Step
+   ============================================================================ */
+function stepSimulation() {
+  if (mode !== 'playing') return;
+
+  // Pop buffered direction (double-check anti-reversal against currentDir)
+  let turned = false;
+  while (moveQueue.length > 0) {
+    const candidate = moveQueue.shift();
+    if (!isOppositeDir(candidate, currentDir) && !sameDir(candidate, currentDir)) {
+      currentDir = candidate;
+      turned = true;
+      break;
+    }
+  }
+  if (turned) sfx.playTurn();
+
+  const head = snake[0];
+  const nx = head.x + currentDir.x;
+  const nz = head.z + currentDir.z;
+
+  // 1. Indestructible outer boundary check
+  if (!isInsideGrid(nx, nz)) {
+    triggerGameOver('Boundary');
+    return;
+  }
+
+  // 2. Destructible interior brick check
+  const nextKey = cellKey(nx, nz);
+  const hittingBrick = bricks.has(nextKey);
+  if (hittingBrick && wreckerTimer <= 0) {
+    triggerGameOver('Brick Wall');
+    return;
+  }
+
+  // 3. Self collision check (allow stepping onto tail tip if not growing this turn)
+  const willGrowThisStep = pendingGrowth > 0 || (applePos && applePos.x === nx && applePos.z === nz);
+  const bodyCheckEnd = willGrowThisStep ? snake.length : snake.length - 1;
+  for (let i = 0; i < bodyCheckEnd; i++) {
+    if (snake[i].x === nx && snake[i].z === nz) {
+      triggerGameOver('Self');
+      return;
+    }
+  }
+
+  // Save previous positions for smooth visual interpolation
+  prevSnake = snake.map((s) => ({ x: s.x, z: s.z }));
+
+  // Advance snake head & tail
+  snake.unshift({ x: nx, z: nz });
+  if (pendingGrowth > 0) {
+    pendingGrowth--;
+    // Keep duplicate tail in prevSnake so new segment unfurls smoothly
+    prevSnake.push({ x: prevSnake[prevSnake.length - 1].x, z: prevSnake[prevSnake.length - 1].z });
+  } else {
+    snake.pop();
+  }
+
+  // Smash brick if Wrecker active!
+  if (hittingBrick && wreckerTimer > 0) {
+    removeBrick(nx, nz);
+    bricksSmashed++;
+    if (comboTimer > 0) {
+      comboCount++;
+    } else {
+      comboCount = 1;
+    }
+    comboTimer = COMBO_WINDOW;
+    const pts = Math.min(BRICK_MAX_POINTS, BRICK_BASE_POINTS + (comboCount - 1) * BRICK_COMBO_STEP);
+    score += pts;
+    hitstopTimer = HITSTOP_SMASH;
+    shakeIntensity = Math.max(shakeIntensity, 0.28 + Math.min(comboCount, 5) * 0.045);
+    spawnBrickSmashFX(nx, nz, comboCount);
+    sfx.playBrickSmash(comboCount);
+
+    const label = comboCount >= 2 ? `+${pts} ×${comboCount}` : `+${pts}`;
+    spawnFloatingPopup(nx, nz, label, comboCount >= 2 ? '#ffe27a' : '#ffaa5a', comboCount >= 2 ? 1.24 : 1.05);
+
+    if (bricks.size === 0) {
+      score += WAVE_CLEAR_BONUS;
+      sfx.playWaveClear();
+      spawnFloatingPopup(nx, nz, `WAVE CLEAR +${WAVE_CLEAR_BONUS}`, '#6cf5d0', 1.28);
+    }
+
+    if (bricks.size <= WAVE_REPLENISH_THRESHOLD && !pendingWave) {
+      scheduleBrickWave();
+    }
+  }
+
+  // Collect Apple / Core-Fruit
+  if (applePos && applePos.x === nx && applePos.z === nz) {
+    applesEaten++;
+    score += APPLE_POINTS;
+    pendingGrowth += 1;
+    growthRipplePhase = 0;
+    stepInterval = Math.max(MIN_STEP_INTERVAL, BASE_STEP_INTERVAL - Math.min(applesEaten, 35) * STEP_SPEEDUP_PER_APPLE);
+    spawnBurstFX(nx, nz, 0xff4f64, 0xffe27a, 14);
+    sfx.playApple(applesEaten);
+    spawnFloatingPopup(nx, nz, `+${APPLE_POINTS}`, '#6cf5d0', 1.0);
+    spawnApple();
+  }
+
+  // Collect Wrecker Power-Up
+  if (powerUp && powerUp.x === nx && powerUp.z === nz) {
+    const wasActive = wreckerTimer > 0;
+    wreckerTimer = WRECKER_DURATION;
+    warnTickAccum = 0;
+    if (!wasActive) {
+      comboCount = 0;
+      comboTimer = 0;
+    }
+    shakeIntensity = Math.max(shakeIntensity, 0.22);
+    spawnBurstFX(nx, nz, 0xfff1a8, 0xff9d00, 20);
+    sfx.playPowerUp();
+    spawnFloatingPopup(nx, nz, wasActive ? 'WRECKER RESET!' : 'WRECKER 8s!', '#ffe27a', 1.25);
+    removePowerUp();
+    powerUpCooldown = POWERUP_RESPAWN_MIN + Math.random() * (POWERUP_RESPAWN_MAX - POWERUP_RESPAWN_MIN);
+  }
+
+  updateHUD();
+}
+
+/* ============================================================================
+   Visual Synchronization & Animation
+   ============================================================================ */
+const tmpColorA = new THREE.Color();
+const tmpColorB = new THREE.Color();
+
+function updateSnakeMaterials(t) {
+  const active = wreckerTimer > 0;
+  const warning = active && wreckerTimer <= WRECKER_WARN_TIME;
+  const flash = (warning && mode === 'playing') ? (Math.sin(t * 22) > 0 ? 1 : 0.28) : 1.0;
+
+  if (active) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 14);
+    snakeHeadMat.color.setHex(0xffd24d).lerp(tmpColorA.setHex(0xfff0aa), pulse * 0.35 * flash);
+    snakeHeadMat.emissive.setHex(0xff8c00);
+    snakeHeadMat.emissiveIntensity = (0.95 + pulse * 0.45) * flash;
+
+    snakeBodyMatA.color.setHex(0xffb42e);
+    snakeBodyMatA.emissive.setHex(0xd46000);
+    snakeBodyMatA.emissiveIntensity = (0.72 + pulse * 0.28) * flash;
+
+    snakeBodyMatB.color.setHex(0xe88a1e);
+    snakeBodyMatB.emissive.setHex(0x9a3d00);
+    snakeBodyMatB.emissiveIntensity = (0.58 + pulse * 0.25) * flash;
+
+    snakeCrestMat.color.setHex(0xfff5c0);
+    snakeCrestMat.emissive.setHex(0xffb830);
+    snakeCrestMat.emissiveIntensity = (1.3 + pulse * 0.5) * flash;
+
+    eyeGlowMat.emissive.setHex(0xffffff);
+    eyeGlowMat.emissiveIntensity = 3.0;
+
+    wreckerRingMat.opacity = (0.58 + pulse * 0.26) * flash;
+    ramPlateMat.opacity = (0.88 + pulse * 0.12) * flash;
+    headPointLight.color.setHex(0xffbe3b);
+    headPointLight.intensity = (3.8 + pulse * 1.4) * flash;
+
+    // Warm subtle crack-glow hint on smashable terracotta bricks!
+    brickMat.emissive.setHex(0x9e3208);
+    brickMat.emissiveIntensity = (0.28 + pulse * 0.24) * flash;
+  } else {
+    snakeHeadMat.color.setHex(0x3ef0be);
+    snakeHeadMat.emissive.setHex(0x0b755b);
+    snakeHeadMat.emissiveIntensity = 0.62;
+
+    snakeBodyMatA.color.setHex(0x26d4a5);
+    snakeBodyMatA.emissive.setHex(0x075443);
+    snakeBodyMatA.emissiveIntensity = 0.42;
+
+    snakeBodyMatB.color.setHex(0x18ad8c);
+    snakeBodyMatB.emissive.setHex(0x053d33);
+    snakeBodyMatB.emissiveIntensity = 0.35;
+
+    snakeCrestMat.color.setHex(0x99ffe3);
+    snakeCrestMat.emissive.setHex(0x26e8b8);
+    snakeCrestMat.emissiveIntensity = 0.85;
+
+    eyeGlowMat.emissive.setHex(0xc2fff0);
+    eyeGlowMat.emissiveIntensity = 2.2;
+
+    wreckerRingMat.opacity = 0;
+    ramPlateMat.opacity = 0;
+    headPointLight.color.setHex(0x2ee6b8);
+    headPointLight.intensity = 2.2;
+
+    brickMat.emissive.setHex(0x000000);
+    brickMat.emissiveIntensity = 0;
+  }
+}
+
+function syncSnakeVisuals(alpha) {
+  const easeAlpha = clamp(alpha, 0, 1);
+
+  // Position head
+  const hCurr = gridToWorld(snake[0].x, snake[0].z);
+  const hPrev = prevSnake[0] ? gridToWorld(prevSnake[0].x, prevSnake[0].z) : hCurr;
+  const hx = lerp(hPrev.x, hCurr.x, easeAlpha);
+  const hz = lerp(hPrev.z, hCurr.z, easeAlpha);
+  headGroup.position.set(hx, Math.sin(clockTime * 7) * 0.015, hz);
+  headGroup.rotation.y = currentDir.yaw;
+  headPointLight.position.set(hx, 1.15, hz);
+
+  headAuraRing.rotation.z = clockTime * 4.5;
+  const pulseScale = 1 + Math.sin(clockTime * 11) * 0.08;
+  headShieldHalo.scale.setScalar(wreckerTimer > 0 ? pulseScale : 1);
+
+  // Hide all excess pool segments
+  for (let i = 0; i < bodyMeshes.length; i++) {
+    bodyMeshes[i].group.visible = false;
+  }
+
+  const len = snake.length;
+  for (let i = 1; i < len; i++) {
+    const entry = ensureBodyMesh(i - 1);
+    entry.group.visible = true;
+
+    const c = gridToWorld(snake[i].x, snake[i].z);
+    const p = prevSnake[i] ? gridToWorld(prevSnake[i].x, prevSnake[i].z) : c;
+    const x = lerp(p.x, c.x, easeAlpha);
+    const z = lerp(p.z, c.z, easeAlpha);
+
+    // Next segment ahead for clean orientation along bends
+    const aheadC = gridToWorld(snake[i - 1].x, snake[i - 1].z);
+    const aheadP = prevSnake[i - 1] ? gridToWorld(prevSnake[i - 1].x, prevSnake[i - 1].z) : aheadC;
+    const ax = lerp(aheadP.x, aheadC.x, easeAlpha);
+    const az = lerp(aheadP.z, aheadC.z, easeAlpha);
+
+    entry.group.position.set(x, 0, z);
+    const dx = ax - x;
+    const dz = az - z;
+    if (dx * dx + dz * dz > 0.0001) {
+      entry.group.rotation.y = Math.atan2(dx, dz);
+    }
+
+    // Taper smoothly toward tail + traveling bolus ripple when eating!
+    const frac = i / Math.max(1, len - 1);
+    let s = lerp(0.98, 0.7, Math.pow(frac, 1.35));
+    if (growthRipplePhase >= 0) {
+      const distRipple = Math.abs(i - growthRipplePhase);
+      if (distRipple < 1.35) {
+        s *= 1 + (1 - distRipple / 1.35) * 0.24;
+      }
+    }
+    entry.sphere.scale.set(s, s * 0.82, s * 1.12);
+    entry.crest.scale.set(s, s, s);
+    entry.crest.position.y = 0.33 + 0.28 * s;
+  }
+}
+
+function updateDynamicAnimations(dt) {
+  // Apple bobbing & pulse
+  if (appleGroup.visible) {
+    appleSpin.rotation.y += dt * 1.65;
+    appleSpin.position.y = 0.43 + Math.sin(clockTime * 3.4) * 0.065;
+    const rScale = 0.92 + Math.sin(clockTime * 4.5) * 0.1;
+    appleFloorRing.scale.setScalar(rScale);
+    appleHaloSprite.material.opacity = 0.34 + Math.sin(clockTime * 4.5) * 0.1;
+  }
+
+  // Power-Up crystal animation
+  if (powerUp && powerGroup.visible) {
+    powerSpin.rotation.y += dt * 2.4;
+    powerOrbit1.rotation.z += dt * 3.1;
+    powerOrbit2.rotation.x += dt * 2.7;
+    powerSpin.position.y = 0.64 + Math.sin(clockTime * 4.2) * 0.09;
+    const expiring = powerUp.life < 3.0;
+    const visFlash = expiring ? (Math.sin(clockTime * 20) > 0 ? 1 : 0.25) : 1;
+    powerCoreMat.emissiveIntensity = (1.35 + Math.sin(clockTime * 7) * 0.4) * visFlash;
+    powerFloorRing.scale.setScalar(0.9 + Math.sin(clockTime * 6) * 0.14);
+    powerFloorRingMat.opacity = 0.72 * visFlash;
+    powerBeacon.material.opacity = (0.14 + Math.sin(clockTime * 5) * 0.05) * visFlash;
+    powerGlowSprite.material.opacity = 0.56 * visFlash;
+  }
+
+  // Brick spawn pop-in bounce
+  for (const b of bricks.values()) {
+    if (b.age < 1) {
+      b.age = Math.min(1, b.age + dt * 4.2);
+      const t = b.age;
+      // Elastic ease-out overshoot
+      const s = 1 + Math.sin(t * Math.PI) * 0.18 * (1 - t);
+      b.mesh.scale.set(1, Math.max(0.05, t * s), 1);
+    }
+  }
+
+  // Wave telegraph pulsing rings
+  if (pendingWave) {
+    const p = 0.5 + 0.5 * Math.sin(clockTime * 15);
+    telegraphMat.opacity = 0.25 + p * 0.62;
+    const ringScale = 0.82 + p * 0.22;
+    for (const t of pendingWave.tiles) {
+      t.mesh.scale.setScalar(ringScale);
+    }
+  }
+
+  // Growth bolus ripple along spine
+  if (growthRipplePhase >= 0) {
+    growthRipplePhase += dt * 15;
+    if (growthRipplePhase > snake.length + 2) {
+      growthRipplePhase = -1;
+    }
+  }
+
+  // 3D particles physics (gravity + floor bounce + spin + shrink)
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) {
+      fxGroup.remove(p.mesh);
+      if (p.ownsMat) p.mesh.material.dispose();
+      particles.splice(i, 1);
+      continue;
+    }
+    p.vy -= p.gravity * dt;
+    p.mesh.position.x += p.vx * dt;
+    p.mesh.position.y += p.vy * dt;
+    p.mesh.position.z += p.vz * dt;
+    p.mesh.rotation.x += p.rx * dt;
+    p.mesh.rotation.y += p.ry * dt;
+    p.mesh.rotation.z += p.rz * dt;
+
+    if (p.mesh.position.y < 0.09 && p.vy < 0) {
+      p.mesh.position.y = 0.09;
+      p.vy = -p.vy * p.bounce;
+      p.vx *= 0.72;
+      p.vz *= 0.72;
+      p.rx *= 0.75;
+      p.rz *= 0.75;
+    }
+
+    const lifeRatio = p.life / p.maxLife;
+    p.mesh.scale.setScalar(Math.max(0.01, p.scale0 * Math.pow(lifeRatio, 0.55)));
+  }
+
+  // Ambient floating dust motes
+  const attr = moteGeo.getAttribute('position');
+  for (let i = 0; i < moteCount; i++) {
+    let y = attr.getY(i) + moteSpeed[i] * dt * 0.6;
+    if (y > 10.2) y = 0.5;
+    attr.setY(i, y);
+  }
+  attr.needsUpdate = true;
+}
+
+const projVec = new THREE.Vector3();
+function updatePopups(dt) {
+  const w = dom.root.clientWidth || window.innerWidth;
+  const h = dom.root.clientHeight || window.innerHeight;
+  for (let i = popups.length - 1; i >= 0; i--) {
+    const p = popups[i];
+    p.age += dt;
+    if (p.age >= p.duration) {
+      p.el.remove();
+      popups.splice(i, 1);
+      continue;
+    }
+    const progress = p.age / p.duration;
+    projVec.copy(p.world);
+    projVec.y += progress * 1.45;
+    projVec.project(camera);
+    const sx = (projVec.x * 0.5 + 0.5) * w;
+    const sy = (-projVec.y * 0.5 + 0.5) * h;
+    const alpha = progress < 0.2 ? progress / 0.2 : 1 - (progress - 0.2) / 0.8;
+    const popScale = progress < 0.14 ? 0.75 + (progress / 0.14) * 0.35 : 1.1 - progress * 0.12;
+    p.el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%) scale(${popScale.toFixed(3)})`;
+    p.el.style.opacity = clamp(alpha, 0, 1).toFixed(3);
+  }
+}
+
+/* ============================================================================
+   Camera Framing & Responsive Resize
+   ============================================================================ */
+function computeFittedDistance(aspect) {
+  const fovRad = THREE.MathUtils.degToRad(camera.fov);
+  const tanHalfV = Math.tan(fovRad / 2);
+  const tanHalfH = tanHalfV * Math.max(0.4, aspect);
+
+  // Outer armored rim + corner pylons span ~21.4 world units X/Z, height up to 1.38u
+  // Pitch vector normalize(0, 0.79, 0.613) -> ~52.2 deg elevation keeps North-Up steering crisp
+  const dVert = 12.25 / tanHalfV;
+  const dHoriz = 13.45 / tanHalfH;
+  return Math.max(dVert, dHoriz, 31.0);
+}
+
+function resizeViewport() {
+  const w = Math.max(240, dom.root.clientWidth || window.innerWidth);
+  const h = Math.max(200, dom.root.clientHeight || window.innerHeight);
+  const aspect = w / h;
+  camera.aspect = aspect;
+  camera.updateProjectionMatrix();
+  camBaseDist = computeFittedDistance(aspect);
+  renderer.setSize(w, h, false);
+}
+
+function updateCamera(dt) {
+  const targetPos = new THREE.Vector3();
+  const targetLook = new THREE.Vector3();
+
+  if (mode === 'title') {
+    const orbitAng = clockTime * 0.19;
+    const d = camBaseDist * 0.96;
+    targetPos.set(Math.sin(orbitAng) * d * 0.66, d * 0.72, Math.cos(orbitAng) * d * 0.66);
+    targetLook.set(0, 0.15, 0);
+  } else {
+    // Locked North-Up three-quarter perspective so WASD/Arrows are 100% unambiguous!
+    const head = gridToWorld(snake[0].x, snake[0].z);
+    const leanX = head.x * 0.055;
+    const leanZ = head.z * 0.032;
+    targetPos.set(leanX, camBaseDist * 0.79, camBaseDist * 0.613 + leanZ);
+    // Centered look keeps full bottom rim clear while leaving room for top HUD bar
+    targetLook.set(leanX * 0.35, -0.25, 0.05 + leanZ * 0.35);
+  }
+
+  const smooth = 1 - Math.exp(-dt * (mode === 'title' ? 3.5 : 8.5));
+  camPosCurrent.lerp(targetPos, smooth);
+  camLookCurrent.lerp(targetLook, smooth);
+
+  // Dampened micro screen shake on smash / impact
+  let sx = 0, sy = 0, sz = 0;
+  if (shakeIntensity > 0.004) {
+    sx = (Math.random() - 0.5) * shakeIntensity;
+    sy = (Math.random() - 0.5) * shakeIntensity * 0.8;
+    sz = (Math.random() - 0.5) * shakeIntensity * 0.6;
+    shakeIntensity = Math.max(0, shakeIntensity - dt * 2.1);
+  } else {
+    shakeIntensity = 0;
+  }
+
+  camera.position.set(camPosCurrent.x + sx, camPosCurrent.y + sy, camPosCurrent.z + sz);
+  camera.lookAt(camLookCurrent);
+}
+
+/* ============================================================================
+   Main Render & Simulation Loop (Single rAF, Zero Leaks)
+   ============================================================================ */
+let lastFrameMs = performance.now();
+
+function frame(nowMs) {
+  requestAnimationFrame(frame);
+  const rawDt = (nowMs - lastFrameMs) / 1000;
+  lastFrameMs = nowMs;
+  const dt = clamp(rawDt, 0, 0.05);
+  clockTime += dt;
+
+  if (deathFlashTimer > 0) {
+    deathFlashTimer = Math.max(0, deathFlashTimer - dt);
+    if (deathFlashTimer === 0) dom.vignette.classList.remove('death-flash');
+  }
+
+  if (mode === 'playing') {
+    if (hitstopTimer > 0) {
+      hitstopTimer = Math.max(0, hitstopTimer - dt);
+    } else {
+      runTime += dt;
+
+      // Wrecker active countdown
+      if (wreckerTimer > 0) {
+        const prevTimer = wreckerTimer;
+        wreckerTimer = Math.max(0, wreckerTimer - dt);
+        if (wreckerTimer > 0 && wreckerTimer <= WRECKER_WARN_TIME) {
+          warnTickAccum += dt;
+          if (warnTickAccum >= 0.42) {
+            warnTickAccum -= 0.42;
+            sfx.playWarnTick();
+          }
+        }
+        if (prevTimer > 0 && wreckerTimer === 0) {
+          sfx.playPowerDown();
+          comboCount = 0;
+          comboTimer = 0;
+        }
+      }
+
+      if (comboTimer > 0) {
+        comboTimer = Math.max(0, comboTimer - dt);
+        if (comboTimer === 0) comboCount = 0;
+      }
+
+      // Periodic Wrecker power-up spawn & lifetime
+      if (powerUp) {
+        powerUp.life -= dt;
+        if (powerUp.life <= 0) {
+          removePowerUp();
+          powerUpCooldown = POWERUP_RESPAWN_MIN + Math.random() * 2.5;
+        }
+      } else {
+        powerUpCooldown -= dt;
+        const earlyTrigger = !firstPowerUpSpawned && applesEaten >= POWERUP_FIRST_APPLES && wreckerTimer <= 0;
+        if (powerUpCooldown <= 0 || earlyTrigger) {
+          // Spawn power-up reliably on first milestone or after cooldown
+          if (bricks.size > 0 || pendingWave) {
+            spawnPowerUp();
+          } else {
+            powerUpCooldown = 2.0;
+          }
+        }
+      }
+
+      // Wave replenishment countdown
+      if (pendingWave) {
+        pendingWave.timer -= dt;
+        if (pendingWave.timer <= 0) {
+          finalizeBrickWave();
+        }
+      } else if (bricks.size <= WAVE_REPLENISH_THRESHOLD) {
+        scheduleBrickWave();
+      }
+
+      // Fixed-step grid movement
+      stepAccum += dt;
+      let guard = 0;
+      while (stepAccum >= stepInterval && mode === 'playing' && guard < 3) {
+        stepAccum -= stepInterval;
+        stepSimulation();
+        guard++;
+      }
+      if (guard >= 3) stepAccum = 0;
+    }
+
+    updateHUD();
+  }
+
+  // Smooth interpolation alpha between previous and current tile
+  const interpAlpha = mode === 'playing' ? clamp(stepAccum / stepInterval, 0, 1) : 1;
+  updateSnakeMaterials(clockTime);
+  syncSnakeVisuals(interpAlpha);
+  if (mode !== 'paused') {
+    updateDynamicAnimations(dt);
+    updatePopups(dt);
+  }
+  updateCamera(dt);
+
+  renderer.render(scene, camera);
+}
+
+/* ============================================================================
+   Event Wiring (Registered Once)
+   ============================================================================ */
+function handleKeyDown(e) {
+  sfx.unlock();
+
+  const dir = KEY_TO_DIR[e.code];
+  if (dir) {
+    e.preventDefault();
+    if (mode === 'playing') {
+      queueDirection(dir);
+    }
+    return;
+  }
+
+  if (e.code === 'Space' || e.code === 'Enter') {
+    const focusedBtn = e.target && e.target.tagName === 'BUTTON' && e.target.closest('.overlay.visible');
+    if (focusedBtn) return;
+    if (mode === 'title' || mode === 'gameover') {
+      e.preventDefault();
+      startNewRun();
+    } else if (mode === 'paused' && e.code === 'Space') {
+      e.preventDefault();
+      togglePause();
+    }
+    return;
+  }
+
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    if (mode === 'playing' || mode === 'paused') {
+      e.preventDefault();
+      togglePause();
+    }
+    return;
+  }
+
+  if (e.code === 'KeyM') {
+    sfx.setMuted(!sfx.muted);
+    safeWriteStorage(STORAGE_MUTE_KEY, sfx.muted ? '1' : '0');
+    syncMuteUI();
+  }
+}
+
+window.addEventListener('keydown', handleKeyDown, { passive: false });
+window.addEventListener('resize', resizeViewport);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && mode === 'playing') {
+    togglePause();
+  }
+});
+
+// UI Buttons
+dom.btnPlay.addEventListener('click', () => startNewRun());
+dom.btnPlayAgain.addEventListener('click', () => startNewRun());
+dom.btnResume.addEventListener('click', () => togglePause());
+dom.btnRestartPause.addEventListener('click', () => startNewRun());
+dom.btnPause.addEventListener('click', () => togglePause());
+dom.btnMute.addEventListener('click', () => {
+  sfx.unlock();
+  sfx.setMuted(!sfx.muted);
+  safeWriteStorage(STORAGE_MUTE_KEY, sfx.muted ? '1' : '0');
+  syncMuteUI();
+});
+
+// Touch / D-Pad controls
+dom.touchPad.querySelectorAll('.pad-btn').forEach((btn) => {
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    sfx.unlock();
+    const d = btn.getAttribute('data-dir');
+    if (d) queueDirection(d);
+  });
+});
+
+let swipeStart = null;
+dom.canvas.addEventListener('pointerdown', (e) => {
+  sfx.unlock();
+  if (mode !== 'playing') return;
+  swipeStart = { x: e.clientX, y: e.clientY };
+});
+dom.canvas.addEventListener('pointermove', (e) => {
+  if (!swipeStart || mode !== 'playing') return;
+  const dx = e.clientX - swipeStart.x;
+  const dy = e.clientY - swipeStart.y;
+  if (Math.hypot(dx, dy) < 26) return;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    queueDirection(dx > 0 ? 'right' : 'left');
+  } else {
+    queueDirection(dy > 0 ? 'down' : 'up');
+  }
+  swipeStart = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener('pointerup', () => { swipeStart = null; });
+window.addEventListener('pointercancel', () => { swipeStart = null; });
+
+/* ============================================================================
+   Initial Live Diorama Boot
+   ============================================================================ */
+buildInitialSnake();
+loadBrickFormation(0, true);
+spawnApple();
+// Place decorative Wrecker crystal on a guaranteed free tile for Title diorama!
+{
+  const decoTile = findEmptyReachableTile(true) || { x: 12, z: 7 };
+  powerUp = { x: decoTile.x, z: decoTile.z, life: 999, maxLife: 999 };
+  const wp = gridToWorld(decoTile.x, decoTile.z);
+  powerGroup.position.set(wp.x, 0, wp.z);
+  powerGroup.visible = true;
+  powerPointLight.position.set(wp.x, 1.0, wp.z);
+  powerPointLight.intensity = 2.6;
+}
+syncSnakeVisuals(1.0);
+updateSnakeMaterials(0);
+updateHUD();
+updateOverlays();
+resizeViewport();
+camera.position.set(camBaseDist * 0.42, camBaseDist * 0.72, camBaseDist * 0.62);
+camera.lookAt(0, 0.15, 0);
+camPosCurrent.copy(camera.position);
+camLookCurrent.set(0, 0.15, 0);
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

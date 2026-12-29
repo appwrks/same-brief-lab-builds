@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BRICKCOIL 3D</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2308122a'/%3E%3Cpath d='M6 20c4-12 8 4 12-6s6 0 8-4' fill='none' stroke='%233de8ff' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='9' r='3' fill='%23ffc23d'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #05070f;
+    --ink: #eef6ff;
+    --muted: #8ea3c4;
+    --cyan: #3de8ff;
+    --mint: #5dffc8;
+    --gold: #ffc23d;
+    --amber: #ff9a2e;
+    --pink: #ff4d86;
+    --panel: rgba(11, 18, 36, 0.72);
+    --stroke: rgba(125, 190, 255, 0.22);
+    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    user-select: none; -webkit-user-select: none;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; display: flex; flex-direction: column; justify-content: space-between; padding: clamp(8px, 1.6vh, 16px) clamp(10px, 1.6vw, 20px); opacity: 0; visibility: hidden; transition: opacity .25s ease, visibility .25s; }
+  #hud.show { opacity: 1; visibility: visible; }
+  .hud-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .brand { font-weight: 900; letter-spacing: .08em; font-size: clamp(13px, 1.8vw, 20px); line-height: 1; padding-top: 6px; text-shadow: 0 0 18px rgba(61,232,255,.45); white-space: nowrap; }
+  .brand span { color: var(--cyan); }
+  .brand em { font-style: normal; color: var(--gold); font-size: .72em; vertical-align: super; margin-left: 2px; }
+  .stats { display: flex; gap: clamp(8px, 1.4vw, 18px); align-items: stretch; }
+  .stat { background: var(--panel); border: 1px solid var(--stroke); border-radius: 12px; padding: clamp(4px, .7vh, 8px) clamp(8px, 1.2vw, 14px); min-width: clamp(58px, 7.5vw, 88px); text-align: center; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 22px rgba(0,0,0,.35); }
+  .stat label { display: block; font-size: clamp(8px, 1vw, 10px); letter-spacing: .18em; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
+  .stat b { display: block; font-family: var(--mono); font-size: clamp(15px, 2.2vw, 24px); line-height: 1.05; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #score { color: #fff; text-shadow: 0 0 14px rgba(61,232,255,.5); }
+  #best { color: var(--gold); }
+  #len { color: var(--mint); }
+  .stat.bump b { animation: bump .28s ease; }
+  @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.28); color: #fff; } 100% { transform: scale(1); } }
+  .actions { display: flex; gap: 8px; pointer-events: auto; }
+  .icon-btn { width: clamp(34px, 4.4vh, 42px); height: clamp(34px, 4.4vh, 42px); border-radius: 12px; border: 1px solid var(--stroke); background: var(--panel); color: var(--ink); cursor: pointer; display: grid; place-items: center; padding: 0; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: transform .12s ease, border-color .15s ease, background .15s ease; }
+  .icon-btn:hover { border-color: rgba(61,232,255,.7); background: rgba(20, 36, 66, 0.85); }
+  .icon-btn:active { transform: scale(.93); }
+  .icon-btn svg { width: 58%; height: 58%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .icon-btn.muted { color: var(--pink); border-color: rgba(255,77,134,.5); }
+  .icon-btn .slash { display: none; }
+  .icon-btn.muted .slash { display: block; }
+  .icon-btn.muted .waves { display: none; }
+
+  /* Smash bar */
+  .smash-wrap { display: flex; justify-content: center; margin-top: clamp(5px, 1vh, 10px); pointer-events: none; }
+  .smash { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 999px; background: rgba(12, 18, 34, 0.66); border: 1px solid rgba(140, 165, 205, 0.2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: border-color .2s, box-shadow .2s, background .2s; }
+  .smash .lbl { font-size: clamp(9px, 1.05vw, 11px); font-weight: 800; letter-spacing: .16em; color: var(--muted); white-space: nowrap; }
+  .smash .track { width: clamp(90px, 18vw, 220px); height: 8px; border-radius: 99px; background: rgba(255,255,255,.08); overflow: hidden; box-shadow: inset 0 1px 3px rgba(0,0,0,.6); }
+  .smash .fill { height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg, #ff7a1a, #ffc23d, #fff3b0); box-shadow: 0 0 12px rgba(255, 178, 61, .8); transition: width .08s linear; }
+  .smash .time { font-family: var(--mono); font-size: clamp(10px, 1.15vw, 12px); font-weight: 700; color: var(--muted); min-width: 4.2ch; text-align: right; font-variant-numeric: tabular-nums; }
+  .smash.active { border-color: rgba(255, 194, 61, .8); background: rgba(46, 26, 6, 0.72); box-shadow: 0 0 22px rgba(255, 160, 40, .38); }
+  .smash.active .lbl { color: #ffe2a1; }
+  .smash.active .time { color: #ffe2a1; }
+  .smash.ready { border-color: rgba(255, 194, 61, .5); background: rgba(38, 26, 10, 0.68); }
+  .smash.ready .time { color: var(--gold); animation: readyblink .7s ease-in-out infinite; }
+  .smash.rebuild .time { color: #ffb3c9; }
+  @keyframes readyblink { 0%,100% { opacity: 1; } 50% { opacity: .5; } }
+  .smash.flash { animation: smashflash .3s ease; }
+  @keyframes smashflash { 0% { transform: scale(1); } 35% { transform: scale(1.12); } 100% { transform: scale(1); } }
+
+  .hud-bottom { display: flex; justify-content: center; align-items: flex-end; gap: 10px; }
+  .hint { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 12px; padding: 6px 14px; border-radius: 999px; background: rgba(9, 14, 28, 0.62); border: 1px solid rgba(125, 190, 255, 0.14); font-size: clamp(10px, 1.15vw, 12px); color: #a9bcd8; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .hint b { color: #e8f3ff; font-weight: 700; }
+  kbd { font-family: var(--mono); font-size: .92em; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.16); border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; color: #fff; }
+
+  /* ---------- Overlays ---------- */
+  .screen { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: clamp(10px, 3vw, 28px); background: radial-gradient(ellipse at 50% 46%, rgba(6, 10, 22, 0.28) 0%, rgba(4, 7, 15, 0.74) 78%); opacity: 0; visibility: hidden; transition: opacity .28s ease, visibility .28s; overflow: hidden; }
+  .screen.show { opacity: 1; visibility: visible; }
+  .card { width: min(560px, 100%); max-height: 100%; overflow: auto; background: linear-gradient(165deg, rgba(17, 27, 52, 0.86), rgba(9, 14, 30, 0.9)); border: 1px solid rgba(125, 190, 255, 0.26); border-radius: 24px; padding: clamp(18px, 3.6vh, 34px) clamp(18px, 3.4vw, 36px); text-align: center; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255,255,255,.03) inset, 0 0 70px rgba(42, 130, 255, 0.12); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); transform: translateY(12px) scale(.98); transition: transform .32s cubic-bezier(.2,.9,.3,1.1); scrollbar-width: none; }
+  .card::-webkit-scrollbar { display: none; }
+  .screen.show .card { transform: translateY(0) scale(1); }
+  .eyebrow { font-size: clamp(9px, 1.1vw, 11px); letter-spacing: .32em; font-weight: 800; color: var(--cyan); text-transform: uppercase; margin-bottom: 8px; }
+  .title { margin: 0; font-weight: 950; font-size: clamp(34px, 7.2vw, 62px); line-height: .94; letter-spacing: .02em; background: linear-gradient(95deg, #6ff3ff 0%, #58ffd0 42%, #ffd35a 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 22px rgba(61, 232, 255, 0.28)); }
+  .title .three { display: inline-block; font-size: .44em; vertical-align: top; margin-left: 4px; margin-top: .12em; padding: 3px 8px; border-radius: 9px; background: linear-gradient(135deg, #ff9a2e, #ff4d86); color: #1a0b05; -webkit-text-fill-color: #1a0b05; letter-spacing: .04em; filter: none; box-shadow: 0 0 18px rgba(255, 130, 70, .5); }
+  .tagline { margin: clamp(8px, 1.6vh, 14px) 0 0; color: #b9cbe6; font-size: clamp(12px, 1.5vw, 15px); line-height: 1.45; }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: clamp(12px, 2.4vh, 20px) 0; text-align: left; }
+  .legend .item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.06); font-size: clamp(10.5px, 1.25vw, 12.5px); color: #c4d4ec; line-height: 1.3; }
+  .legend .item b { color: #fff; display: block; font-size: 1.02em; }
+  .pip { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; }
+  .pip svg { width: 17px; height: 17px; }
+  .pip.fruit { background: rgba(255, 70, 90, 0.16); box-shadow: inset 0 0 0 1px rgba(255, 95, 110, .4); }
+  .pip.smash { background: rgba(255, 185, 50, 0.16); box-shadow: inset 0 0 0 1px rgba(255, 194, 61, .45); }
+  .pip.brick { background: rgba(255, 130, 60, 0.15); box-shadow: inset 0 0 0 1px rgba(255, 140, 70, .4); }
+  .pip.rail { background: rgba(255, 77, 134, 0.15); box-shadow: inset 0 0 0 1px rgba(255, 77, 134, .5); }
+  .btn { appearance: none; border: 0; cursor: pointer; font-family: inherit; font-weight: 900; letter-spacing: .06em; border-radius: 16px; transition: transform .12s ease, filter .15s ease, box-shadow .15s ease; }
+  .btn:active { transform: translateY(2px) scale(.985); }
+  .btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; max-width: 320px; padding: clamp(12px, 1.9vh, 17px) 24px; font-size: clamp(15px, 1.9vw, 19px); color: #041019; background: linear-gradient(100deg, #52ecff 0%, #62ffcb 55%, #ffe26b 130%); box-shadow: 0 12px 36px rgba(61, 232, 255, 0.3), inset 0 1px 0 rgba(255,255,255,.55); }
+  .btn-primary:hover { filter: brightness(1.08); box-shadow: 0 14px 44px rgba(61, 232, 255, 0.45), inset 0 1px 0 rgba(255,255,255,.55); }
+  .btn-ghost { display: inline-flex; align-items: center; justify-content: center; width: 100%; max-width: 320px; padding: 12px 20px; font-size: 14px; letter-spacing: .08em; color: #d6e6fb; background: rgba(255,255,255,.06); border: 1px solid rgba(160, 200, 255, .24); }
+  .btn-ghost:hover { background: rgba(255,255,255,.1); }
+  .keyline { margin-top: 10px; font-size: clamp(10px, 1.15vw, 12px); color: var(--muted); letter-spacing: .04em; }
+  .bestline { margin-top: 12px; font-size: clamp(11px, 1.3vw, 13px); color: var(--gold); font-weight: 700; letter-spacing: .08em; min-height: 1.2em; }
+  .btn-col { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+
+  /* Game over */
+  .cause { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; font-weight: 800; letter-spacing: .14em; font-size: clamp(10px, 1.2vw, 12px); margin-bottom: 10px; }
+  .cause.boundary { color: #ffd0de; background: rgba(255, 77, 134, .18); border: 1px solid rgba(255, 77, 134, .55); box-shadow: 0 0 22px rgba(255, 77, 134, .25); }
+  .cause.brick { color: #ffe0c4; background: rgba(255, 140, 60, .18); border: 1px solid rgba(255, 140, 60, .55); box-shadow: 0 0 22px rgba(255, 140, 60, .22); }
+  .cause.self { color: #c9f8ff; background: rgba(61, 232, 255, .14); border: 1px solid rgba(61, 232, 255, .5); box-shadow: 0 0 22px rgba(61, 232, 255, .2); }
+  .go-score { font-family: var(--mono); font-weight: 800; font-size: clamp(42px, 8vw, 72px); line-height: 1; margin: 4px 0 2px; color: #fff; text-shadow: 0 0 34px rgba(61, 232, 255, .45); font-variant-numeric: tabular-nums; }
+  .go-sub { color: var(--muted); font-size: clamp(11px, 1.3vw, 13px); line-height: 1.45; min-height: 1.4em; }
+  .newbest { display: none; margin: 8px auto 0; width: fit-content; padding: 4px 12px; border-radius: 999px; background: linear-gradient(90deg, #ffc23d, #ff8a2e); color: #241203; font-weight: 900; font-size: 11px; letter-spacing: .16em; box-shadow: 0 0 22px rgba(255, 170, 50, .5); animation: pulse 1.2s ease-in-out infinite; }
+  .newbest.show { display: block; }
+  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+  .go-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: clamp(12px, 2.2vh, 18px) 0; }
+  .go-cell { padding: 10px 6px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); }
+  .go-cell label { display: block; font-size: 9.5px; letter-spacing: .18em; color: var(--muted); font-weight: 800; margin-bottom: 4px; }
+  .go-cell b { font-family: var(--mono); font-size: clamp(18px, 2.6vw, 26px); font-variant-numeric: tabular-nums; }
+  .go-cell:nth-child(1) b { color: var(--amber); }
+  .go-cell:nth-child(2) b { color: var(--mint); }
+  .go-cell:nth-child(3) b { color: var(--gold); }
+  .pause-title { font-size: clamp(30px, 5.6vw, 48px); font-weight: 950; letter-spacing: .06em; margin: 0 0 6px; background: linear-gradient(95deg, #6ff3ff, #ffd35a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  /* Floating score popups */
+  #popups { position: fixed; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; }
+  .popup { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); font-family: var(--mono); font-weight: 800; font-size: clamp(13px, 1.6vw, 18px); letter-spacing: .04em; white-space: nowrap; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.7); padding: 3px 9px; border-radius: 999px; background: rgba(8, 13, 26, .62); border: 1px solid rgba(255,255,255,.16); will-change: transform, opacity; }
+  .popup.gold { color: #ffe08a; border-color: rgba(255, 194, 61, .55); box-shadow: 0 0 18px rgba(255, 170, 50, .35); }
+  .popup.cyan { color: #aef4ff; border-color: rgba(61, 232, 255, .5); }
+  .popup.red { color: #ffb3c9; border-color: rgba(255, 77, 134, .6); }
+
+  /* Boot notice (only if ES module loading is blocked by a CORS-less sandbox) */
+  #bootNotice { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 60; width: min(560px, calc(100% - 24px)); padding: 12px 16px; border-radius: 14px; background: rgba(34, 20, 4, 0.94); border: 1px solid rgba(255, 194, 61, 0.6); color: #ffe2a8; font-size: 12.5px; line-height: 1.45; text-align: center; box-shadow: 0 14px 40px rgba(0,0,0,.55); opacity: 0; visibility: hidden; transition: opacity .3s ease, visibility .3s; }
+  #bootNotice.show { opacity: 1; visibility: visible; }
+  #bootNotice b { color: #fff; }
+
+  /* Small viewports */
+  @media (max-width: 600px) {
+    .brand { display: none; }
+    .hud-top { justify-content: space-between; gap: 6px; }
+    .stats { gap: 5px; }
+    .stat { min-width: 0; padding: 4px 8px; border-radius: 10px; }
+    .stat label { letter-spacing: .1em; }
+    .actions { gap: 5px; }
+    .icon-btn { width: 32px; height: 32px; border-radius: 10px; }
+    .legend { grid-template-columns: 1fr; gap: 6px; }
+    .legend .item { padding: 6px 9px; }
+    .smash .track { width: 92px; }
+    .hint .wide { display: none; }
+    .card { border-radius: 18px; }
+  }
+  @media (max-height: 560px) {
+    .tagline { display: none; }
+    .legend { margin: 8px 0; gap: 5px; }
+    .legend .item { padding: 5px 8px; }
+    .hud-bottom { display: none; }
+    .go-grid { margin: 8px 0; }
+    .bestline { margin-top: 6px; }
+    .title { font-size: clamp(28px, 8vh, 46px); }
+    .card { padding: 14px 22px; }
+  }
+  @media (max-height: 430px) {
+    .legend { display: none; }
+    .go-grid { margin: 6px 0; }
+    .btn-primary { padding: 10px 20px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="BRICKCOIL 3D game arena"></canvas>
+
+<!-- In-game HUD -->
+<div id="hud">
+  <div>
+    <div class="hud-top">
+      <div class="brand">BRICK<span>COIL</span><em>3D</em></div>
+      <div class="stats">
+        <div class="stat" id="statScore"><label>SCORE</label><b id="score">0</b></div>
+        <div class="stat" id="statBest"><label>BEST</label><b id="best">0</b></div>
+        <div class="stat" id="statLen"><label>LENGTH</label><b id="len">4</b></div>
+      </div>
+      <div class="actions">
+        <button id="btnPause" class="icon-btn" type="button" aria-label="Pause game" title="Pause (P)">
+          <svg viewBox="0 0 24 24"><path class="ico-pause" d="M8 5v14M16 5v14"/><path class="ico-play" d="M7 4.5l12 7.5-12 7.5z" style="display:none"/></svg>
+        </button>
+        <button id="btnMute" class="icon-btn" type="button" aria-label="Toggle sound" title="Mute / unmute (M)">
+          <svg viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12"/><path class="slash" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="smash-wrap">
+      <div class="smash" id="smash">
+        <span class="lbl" id="smashLabel">SMASH MODE</span>
+        <div class="track"><div class="fill" id="smashFill"></div></div>
+        <span class="time" id="smashTime">READY</span>
+      </div>
+    </div>
+  </div>
+  <div class="hud-bottom">
+    <div class="hint"><span><kbd>WASD</kbd> / <kbd>&#8592;&#8593;&#8595;&#8594;</kbd> <b>steer</b></span><span class="wide"><kbd>P</kbd> <b>pause</b></span><span><kbd>M</kbd> <b>mute</b></span></div>
+  </div>
+</div>
+
+<!-- Floating score popups -->
+<div id="popups"></div>
+
+<!-- Title screen -->
+<div id="titleScreen" class="screen show">
+  <div class="card">
+    <div class="eyebrow">3D Arcade Arena</div>
+    <h1 class="title">BRICKCOIL<span class="three">3D</span></h1>
+    <p class="tagline">Eat. Grow. Grab the gold core and smash straight through the brick walls.</p>
+    <div class="legend">
+      <div class="item"><span class="pip fruit"><svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="7" fill="#ff4d5e"/><path d="M12 7c.6-2 2.2-3 4-3-.4 2-1.8 3.3-4 3.6z" fill="#5dff9a"/><rect x="11.3" y="5" width="1.5" height="4" rx=".7" fill="#9a6b3c"/></svg></span><span><b>Core Fruit</b>+10 score, +1 segment</span></div>
+      <div class="item"><span class="pip smash"><svg viewBox="0 0 24 24"><path d="M12 2l7 10-7 10-7-10z" fill="#ffc23d"/><path d="M12 5.5l4.4 6.5-4.4 6.5z" fill="#fff3b0"/></svg></span><span><b>Smash Core</b>8s aura: ram bricks</span></div>
+      <div class="item"><span class="pip brick"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="8" height="6" rx="1" fill="#e06a30"/><rect x="13" y="5" width="8" height="6" rx="1" fill="#c85522"/><rect x="3" y="13" width="4" height="6" rx="1" fill="#c85522"/><rect x="9" y="13" width="6" height="6" rx="1" fill="#e06a30"/><rect x="17" y="13" width="4" height="6" rx="1" fill="#d1601f"/></svg></span><span><b>Brick Walls</b>Fatal &mdash; or +50 in Smash</span></div>
+      <div class="item"><span class="pip rail"><svg viewBox="0 0 24 24"><path d="M4 19V5h16" fill="none" stroke="#ff4d86" stroke-width="3.4" stroke-linecap="round"/><path d="M7 16V8h9" fill="none" stroke="#ffd0de" stroke-width="1.2" stroke-linecap="round" opacity=".7"/></svg></span><span><b>Neon Rail</b>Solid boundary &mdash; always fatal</span></div>
+    </div>
+    <div class="btn-col">
+      <button id="btnPlay" class="btn btn-primary" type="button">PLAY</button>
+      <div class="keyline"><kbd>Enter</kbd> / <kbd>Space</kbd> to start &nbsp;&middot;&nbsp; <kbd>WASD</kbd> or <kbd>Arrows</kbd> to steer</div>
+      <div class="bestline" id="titleBest"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Pause screen -->
+<div id="pauseScreen" class="screen">
+  <div class="card" style="width:min(420px,100%)">
+    <div class="eyebrow">Take a breath</div>
+    <h2 class="pause-title">PAUSED</h2>
+    <p class="tagline">The coil waits. Bricks stay put. Smash timer is frozen.</p>
+    <div class="btn-col" style="margin-top:18px">
+      <button id="btnResume" class="btn btn-primary" type="button">RESUME</button>
+      <button id="btnRestartPause" class="btn btn-ghost" type="button">RESTART RUN</button>
+      <div class="keyline"><kbd>P</kbd> / <kbd>Esc</kbd> / <kbd>Enter</kbd> to resume</div>
+    </div>
+  </div>
+</div>
+
+<!-- Game over screen -->
+<div id="overScreen" class="screen">
+  <div class="card" style="width:min(500px,100%)">
+    <div class="cause boundary" id="causeChip">OUTER BOUNDARY</div>
+    <h2 class="title" style="font-size:clamp(26px,4.6vw,42px)">RUN OVER</h2>
+    <div class="go-score" id="finalScore">0</div>
+    <div class="go-sub" id="causeSub"></div>
+    <div class="newbest" id="newBest">NEW BEST SCORE</div>
+    <div class="go-grid">
+      <div class="go-cell"><label>BRICKS SMASHED</label><b id="finalBricks">0</b></div>
+      <div class="go-cell"><label>LENGTH</label><b id="finalLen">4</b></div>
+      <div class="go-cell"><label>BEST</label><b id="finalBest">0</b></div>
+    </div>
+    <div class="btn-col">
+      <button id="btnAgain" class="btn btn-primary" type="button">PLAY AGAIN</button>
+      <div class="keyline"><kbd>Enter</kbd> / <kbd>Space</kbd> for an instant restart</div>
+    </div>
+  </div>
+</div>
+
+<div id="bootNotice" role="status">
+  <b>3D engine could not start.</b> BRICKCOIL 3D loads ES modules, so when it is embedded in a sandboxed iframe the host must serve them with CORS enabled (<code>Access-Control-Allow-Origin: *</code>, or add <code>allow-same-origin</code> to the iframe). Served over local HTTP on its own, it runs normally.
+</div>
+<script>
+  window.__bcBooted = false;
+  window.addEventListener('load', function () {
+    setTimeout(function () {
+      if (!window.__bcBooted) { var n = document.getElementById('bootNotice'); if (n) n.classList.add('show'); }
+    }, 3200);
+  });
+</script>
+<script type="module" src="./game.js"></script>
+</body>
+</html>

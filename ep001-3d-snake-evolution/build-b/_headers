@@ -1,0 +1,4 @@
+# Allow the local ES module imports (./three.module.js, ./three.core.js) to load
+# when this build is embedded in an opaque-origin <iframe sandbox="allow-scripts">.
+/*
+  Access-Control-Allow-Origin: *
